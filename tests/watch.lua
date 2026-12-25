@@ -149,7 +149,14 @@ local function testRefreshKeepsQueue()
     listings = {listing(1, 10)}
     sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
     assert(sniper.candidate)
+    -- A due refresh waits for the item on offer, which can still be bought, but not for long.
     sniper.refreshAt = clock
+    step(sniper)
+    assert(not sniper.refreshing and sniper.candidate and sniper:canBuy())
+    sniper.refreshAt = clock - config.refreshGrace
+    assert(not sniper:canBuy())
+    sniper:buy()
+    assert(bids == 0)
     step(sniper)
     assert(sniper.refreshing and not sniper.candidate)
     addon.auction.results = function() return 10000, 1, true end
@@ -169,6 +176,33 @@ local function testRefreshKeepsQueue()
     -- A manual scan keeps the slower interval.
     market:start(true)
     assert(market.interval == nil)
+end
+
+local function testDealDuringRefresh()
+    local sniper, session = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    step(sniper)
+    rows = {row(1, 10)}
+    browsed(sniper)
+    step(sniper)
+    -- The answer arrives just after the refresh came due: the deal is announced and can be bought.
+    sniper.refreshAt = clock
+    listings = {listing(1, 10)}
+    clock = clock + 0.2
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate and session:current().reported == 1)
+    step(sniper)
+    sniper:buy()
+    assert(bids == 1)
+    -- Nothing is left to wait for, so the refresh follows.
+    step(sniper)
+    assert(sniper.refreshing)
+    sniper:stop()
+    -- The longest wait still leaves prices recent enough to be used.
+    for minutes = 1, 30 do
+        assert(minutes * 60 + config.refreshGrace <= addon.model.maxAge({refreshMinutes = minutes}))
+    end
 end
 
 local function testNextListing()
@@ -315,10 +349,11 @@ testBrowseSavings()
 testTierRounds()
 testDeadEnds()
 testRefreshKeepsQueue()
+testDealDuringRefresh()
 testNextListing()
 testWatchedItems()
 testWatchView()
-print("PASS: tier rounds, unreadable items, outdated queue entries and batch checks")
+print("PASS: deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")
 print("PASS: early page stop, tier search, kept queue, next listing, reported profit, high priority checks, memory and tab")
 
 local function testSessionLog()

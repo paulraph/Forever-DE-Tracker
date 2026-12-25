@@ -523,8 +523,8 @@ local function testAlertSound()
     assert(#played == 4)
     native:nextAlertSound()
     assert(db.alertSound == "whisper" and #played == 5)
-    -- No sound when the listing cannot be bought because a price refresh is due.
-    native.refreshAt = GetTime()
+    -- No sound when the listing cannot be bought because a price refresh can no longer wait.
+    native.refreshAt = GetTime() - addon.config.refreshGrace
     results()
     assert(#played == 5)
     -- A failing sound must not break the search.

@@ -57,11 +57,16 @@ end
 
 function Sniper:offer(entry)
     self.candidate = entry
-    if GetTime() < self.refreshAt then
+    if self:canBuy() then
         self:playAlert()
         self.log:offer(entry)
         self.session:report(entry)
     end
+end
+
+-- False once a price refresh can no longer wait.
+function Sniper:canBuy()
+    return self.running == true and not self.refreshing and GetTime() < self.refreshAt + config.refreshGrace
 end
 
 -- Reads a loaded listing again; returns nothing when it is gone or no longer eligible.
@@ -337,7 +342,9 @@ function Sniper:tick()
         self.log:sample()
         self.status = "Prices refreshed — resuming search"
     end
-    if now >= self.refreshAt and not self.request then
+    -- Finish what was found first: a good deal is often gone by the time a refresh is done.
+    local busy = self.candidate or self.listings or self.keys[self.index]
+    if now >= self.refreshAt and not self.request and not (busy and self:canBuy()) then
         -- Keep the queue: every listing is checked against the new limits anyway.
         local offered = self.candidate or self.listings and self.listings[1]
         if offered then self:prioritize(offered.key, offered.cost, offered.group .. offered.band) end
@@ -576,7 +583,7 @@ end
 
 function Sniper:buy()
     local target = self.candidate
-    if not self.running or self.refreshing or GetTime() >= self.refreshAt or not target or not self.scanner.opened or addon.foreverForge.busy() or select(2, self.scanner:getStatus()) then return end
+    if not self:canBuy() or not target or not self.scanner.opened or addon.foreverForge.busy() or select(2, self.scanner:getStatus()) then return end
     if GetTime() - target.seen > 15 then self:clearCandidate("expired"); return end
     if not addon.auction.ready() then self.status = "AH throttled — try again"; return end
     self.metadata[target.link] = nil

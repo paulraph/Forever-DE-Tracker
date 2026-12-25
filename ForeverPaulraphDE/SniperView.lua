@@ -220,6 +220,6 @@ function View:render()
     self.review:SetShown(review)
     self.refresh:SetShown(not review)
     self.pending:SetText(pending > 0 and (review and string.format("%d unconfirmed — click Review purchases", pending) or string.format("%d unconfirmed — review after stopping", pending)) or "")
-    self.buy:SetEnabled(entry ~= nil and sniper.running == true and not sniper.refreshing and GetTime() < sniper.refreshAt and entry.cost <= GetMoney() and entry.cost <= self.session:remaining())
+    self.buy:SetEnabled(entry ~= nil and sniper:canBuy() and entry.cost <= GetMoney() and entry.cost <= self.session:remaining())
     self.buy:SetAlpha(self.buy:IsEnabled() and 1 or 0.45)
 end

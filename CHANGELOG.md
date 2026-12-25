@@ -19,6 +19,7 @@
 - Offer the next eligible listing of an item after a purchase, without another search. Skip drops all of that item's listings.
 - Search each enabled tier separately, cheapest first, and stop once prices pass that tier's maximum buyout. A full round now needs far fewer pages.
 - Check items the game cannot identify once, then again only when they get cheaper or after 10 minutes.
+- Let an item already found finish before a price refresh, for up to 15 seconds, instead of dropping it without an alert.
 - Drop queued items that no longer fit after the minimum profit or reagent prices change.
 - Shorten the Sniper's price refresh and keep its queue, instead of starting the search again.
 

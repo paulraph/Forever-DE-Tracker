@@ -26,6 +26,8 @@ addon.config = {
     watchLimit = 100,
     watchFrequent = 60,
     watchSaved = 300,
+    -- A price refresh waits up to this many seconds for an item on offer or queued. Prices stay within model.maxAge().
+    refreshGrace = 15,
     -- Sell or hold: days of daily averages to keep and to compare with, and days needed before advising.
     priceDaysKept = 30,
     priceDaysUsed = 14,

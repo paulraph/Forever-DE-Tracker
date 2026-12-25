@@ -57,7 +57,7 @@ jobs:
 
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$RELEASE_TAG^{commit}")"
 
-          TOC_VERSION=$(sed -n 's/^## Version: //p' ForeverDE/ForeverDE.toc | tr -d '\r')
+          TOC_VERSION=$(sed -n 's/^## Version: //p' ForeverPaulraphDE/ForeverPaulraphDE.toc | tr -d '\r')
 
           test "$VERSION" = "$TOC_VERSION"
 
@@ -92,26 +92,26 @@ jobs:
         run: |
           set -euo pipefail
 
-          mkdir -p dist/ForeverDE
+          mkdir -p dist/ForeverPaulraphDE
 
-          cp LICENSE dist/ForeverDE/
-          cp ForeverDE/ForeverDE.toc dist/ForeverDE/
+          cp LICENSE dist/ForeverPaulraphDE/
+          cp ForeverPaulraphDE/ForeverPaulraphDE.toc dist/ForeverPaulraphDE/
 
           while IFS= read -r file; do
             [[ "$file" =~ ^[A-Za-z]+\.lua$ ]]
-            cp "ForeverDE/$file" dist/ForeverDE/
-          done < <(tr -d '\r' < ForeverDE/ForeverDE.toc | grep '\.lua$')
+            cp "ForeverPaulraphDE/$file" dist/ForeverPaulraphDE/
+          done < <(tr -d '\r' < ForeverPaulraphDE/ForeverPaulraphDE.toc | grep '\.lua$')
 
-          (cd dist && zip -r "ForeverDE-v${VERSION}.zip" ForeverDE)
+          (cd dist && zip -r "ForeverPaulraphDE-v${VERSION}.zip" ForeverPaulraphDE)
 
-          unzip -t "dist/ForeverDE-v${VERSION}.zip"
+          unzip -t "dist/ForeverPaulraphDE-v${VERSION}.zip"
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ForeverDE-v${{ env.VERSION }}
+          name: ForeverPaulraphDE-v${{ env.VERSION }}
           path: |
-            dist/ForeverDE-v${{ env.VERSION }}.zip
+            dist/ForeverPaulraphDE-v${{ env.VERSION }}.zip
             dist/release-notes.md
           if-no-files-found: error
 
@@ -125,8 +125,8 @@ jobs:
             echo "GitHub release already exists"
           else
             gh release create "$RELEASE_TAG" \
-              "dist/ForeverDE-v${VERSION}.zip" \
-              --title "Forever DE ${VERSION}" \
+              "dist/ForeverPaulraphDE-v${VERSION}.zip" \
+              --title "Forever Paulraph DE ${VERSION}" \
               --notes-file dist/release-notes.md \
               --verify-tag
           fi
@@ -161,7 +161,7 @@ jobs:
           [[ "$CF_PROJECT_ID" =~ ^[0-9]+$ ]]
           [[ "$CF_GAME_VERSION_ID" =~ ^[0-9]+$ ]]
 
-          test -f "dist/ForeverDE-v${VERSION}.zip"
+          test -f "dist/ForeverPaulraphDE-v${VERSION}.zip"
           test -f dist/release-notes.md
 
           jq -n \
@@ -169,7 +169,7 @@ jobs:
             --argjson gameVersion "$CF_GAME_VERSION_ID" \
             --rawfile changelog dist/release-notes.md \
             '{
-              displayName: ("Forever DE " + $version),
+              displayName: ("Forever Paulraph DE " + $version),
               releaseType: "release",
               changelog: $changelog,
               changelogType: "markdown",
@@ -179,7 +179,7 @@ jobs:
           RESPONSE=$(curl --fail-with-body --silent --show-error \
             -H "X-Api-Token: ${CF_API_TOKEN}" \
             --form-string "metadata=$(cat metadata.json)" \
-            -F "file=@dist/ForeverDE-v${VERSION}.zip" \
+            -F "file=@dist/ForeverPaulraphDE-v${VERSION}.zip" \
             "https://wow.curseforge.com/api/projects/${CF_PROJECT_ID}/upload-file")
 
           FILE_ID=$(echo "$RESPONSE" | jq -er '.id')

@@ -62,19 +62,20 @@ end
 function View:render()
     local count = 0
     for _, formula in ipairs(addon.config.formulas) do
-        if not formula.provisional or self.experimental:GetChecked() then
+        local _, state = self.scanner:getThreshold(formula, time())
+        if state ~= "unprofitable" and (not formula.provisional or self.experimental:GetChecked()) then
             count = count + 1
         end
     end
     local managed, total, limit = addon.foreverForge.targetCounts()
-    self.counts:SetText(managed and string.format("Selected: %d | Saved by Forever DE: %d | Slots: %d/%d", count, managed, total, limit) or "Cannot read ForeverForge target list")
+    self.counts:SetText(managed and string.format("Selected: %d | Saved by Forever Paulraph DE: %d | Slots: %d/%d", count, managed, total, limit) or "Cannot read ForeverForge target list")
     local budget = tonumber(self.budget:GetText()) or 0
     self.total:SetText(string.format("Total caps: %g gold", count * budget))
     for index, formula in ipairs(addon.config.formulas) do
         local value, state = self.scanner:getThreshold(formula, time())
         local enabled = not formula.provisional or self.experimental:GetChecked()
         local ready = enabled and state == "ready" and value
-        local labels = {missing = "Scan reagents first", stale = "Refresh prices", failed = "Retry reagent", partial = "Incomplete prices"}
+        local labels = {missing = "Scan reagents first", stale = "Refresh prices", failed = "Retry reagent", partial = "Incomplete prices", unprofitable = "Below min profit"}
         self.rows[index]:SetText(not enabled and "Excluded" or ready and addon.model.money(value) or labels[state] or state)
         self.rows[index]:SetTextColor(unpack(not enabled and self.palette.muted or ready and self.palette.price or self.palette.orange))
     end

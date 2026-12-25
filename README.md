@@ -1,9 +1,11 @@
-# Forever DE Tracker
+# Forever Paulraph DE
+
+A fork of [Forever DE Tracker](https://github.com/Findaa/Forever-DE-Tracker) by Findaa. It installs beside the original with its own folder, settings and slash command. Enable only one of the two at a time, because both would search the Auction House at once.
 
 **Know what to buy. Know what to disenchant.**
 
-[![Latest release](https://img.shields.io/github/v/release/Findaa/Forever-DE-Tracker?label=release&color=gold)](https://github.com/Findaa/Forever-DE-Tracker/releases/latest)
-[![Validation](https://github.com/Findaa/Forever-DE-Tracker/actions/workflows/validate.yml/badge.svg?branch=develop)](https://github.com/Findaa/Forever-DE-Tracker/actions/workflows/validate.yml)
+[![Latest release](https://img.shields.io/github/v/release/paulraph/Forever-DE-Tracker?label=release&color=gold)](https://github.com/paulraph/Forever-DE-Tracker/releases/latest)
+[![Validation](https://github.com/paulraph/Forever-DE-Tracker/actions/workflows/validate.yml/badge.svg?branch=develop)](https://github.com/paulraph/Forever-DE-Tracker/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](https://opensource.org/license/mit)
 
 A lightweight gold-making companion for **World of Warcraft: Forever**. Track enchanting material prices, calculate equipment buyout thresholds and turn your market data into disenchanting opportunities — all inside the game.
@@ -11,22 +13,21 @@ A lightweight gold-making companion for **World of Warcraft: Forever**. Track en
 No spreadsheets. No manual calculations. No external software.
 
 <p align="center">
-  <a href="https://www.curseforge.com/wow/addons/forever-de-tracker"><strong>Download on CurseForge</strong></a> ·
-  <a href="https://github.com/Findaa/Forever-DE-Tracker/releases">GitHub Releases</a> ·
-  <a href="https://github.com/Findaa/Forever-DE-Tracker/issues">Report an issue</a>
+  <a href="https://github.com/paulraph/Forever-DE-Tracker/releases">GitHub Releases</a> ·
+  <a href="https://github.com/paulraph/Forever-DE-Tracker/issues">Report an issue</a>
 </p>
 
 ## Live market dashboard
 
 <p align="center">
-  <img src="assets/fde1.webp" alt="Forever DE v1.1.1 market dashboard showing live reagent prices, scan progress and disenchanting buyout thresholds" width="650">
+  <img src="assets/fde1.webp" alt="Forever Paulraph DE v1.1.1 market dashboard showing live reagent prices, scan progress and disenchanting buyout thresholds" width="650">
 </p>
 
 | Market tracking | Disenchanting calculator |
 | --- | --- |
 | Live reagent prices while scanning | Separate armor and weapon thresholds |
 | Lowest observed unit buyout | Required levels 46–50, 51–55 and 56–60 |
-| Animated loading and scan progress | Adjustable profit buffer (0–50%) |
+| Animated loading and scan progress | Minimum profit in silver per tier, plus an optional percentage floor |
 | Individual retries for failed queries | 5% Auction House fee included |
 | Price age and stale-data warnings | Automatic recalculation |
 
@@ -38,7 +39,7 @@ The compact dashboard uses native WoW item icons, adjustable zoom, movable posit
 
 **Turn calculated buyout thresholds into sniper targets without entering prices manually.**
 
-Forever DE optionally integrates with [ForeverForge Auction](https://www.curseforge.com/wow/addons/foreverforge-auction). The dedicated **ForeverForge Snipe Fill** tab lets you preview, create and update sniper targets using your current market data and profit buffer.
+Forever Paulraph DE optionally integrates with [ForeverForge Auction](https://www.curseforge.com/wow/addons/foreverforge-auction). The dedicated **ForeverForge Snipe Fill** tab lets you preview, create and update sniper targets using your current market data and minimum profits.
 
 <p align="center">
   <img src="assets/fde2.webp" alt="ForeverForge Snipe Fill tab showing equipment thresholds, target budgets, experimental armor option and synchronization controls" width="650">
@@ -54,24 +55,30 @@ Forever DE optionally integrates with [ForeverForge Auction](https://www.cursefo
 ### How to synchronize
 
 1. Install a compatible version of ForeverForge Auction (the current adapter supports **2.16.2**).
-2. Scan all six materials in Forever DE and stop the market scan.
+2. Scan all six materials in Forever Paulraph DE and stop the market scan.
 3. Stop the ForeverForge sniper and open **ForeverForge Snipe Fill**.
 4. Review the prices, set your budget per target and choose whether to include experimental armor.
 5. Click **Create / update targets**.
 6. Open ForeverForge Auction → Sniper → Targets. Review and manually enable the generated rules.
 
-Generated targets are disabled by default, including after synchronization. Forever DE never starts sniper sessions or purchases items itself. Each target has its own spending cap; the combined caps are not a shared spending limit.
+Generated targets are disabled by default, including after synchronization. Forever Paulraph DE never starts sniper sessions or purchases items itself. Each target has its own spending cap; the combined caps are not a shared spending limit.
 
 **ForeverForge is not required.** The integration tab is hidden when a compatible installation is not detected. The market dashboard remains fully standalone. ForeverForge is a separate addon and is not included in this repository or release packages.
 
 ## Getting started
 
-1. Download Forever DE from [CurseForge](https://www.curseforge.com/wow/addons/forever-de-tracker) or [GitHub Releases](https://github.com/Findaa/Forever-DE-Tracker/releases).
-2. Extract the `ForeverDE` folder into your game's `Interface/AddOns` directory.
+1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/Forever-DE-Tracker/releases).
+2. Extract the `ForeverPaulraphDE` folder into your game's `Interface/AddOns` directory.
 3. Restart WoW or type `/reload`.
-4. Open the Auction House, type `/fde` and click **Start**.
+4. Open the Auction House, type `/prde`. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start** to search, and scroll or click **Buy** when an item is found. Click **Alert sound** to change or turn off the sound played when an item is ready to buy.
 
-Use the buffer controls to reduce the recommended buyout prices, and the zoom controls to adjust the window size.
+Next to each tier, enter the minimum profit you want per item in silver. **Floor** optionally also requires a percentage of revenue; the higher of the two applies. These settings are saved per character. Use the zoom controls to adjust the window size.
+
+The **High prio** tab lists items worth watching: those you have bought at least twice (gold names, remembered between sessions) and those seen this session within 15% of their maximum buyout. While sniping, they are checked about every 15 seconds. The Sniper and Session tabs show the total profit of the items found and bought in a session.
+
+Hover a minimum profit to see the cheapest listing found in that tier and what it would earn. Each Sniper session is also logged in the addon's saved settings file (`WTF/Account/<account>/<realm>/<character>/SavedVariables/ForeverPaulraphDE.lua`), which WoW writes on `/reload` or logout.
+
+The **Sell** tab compares each material's last scanned price with its average over up to 14 days and suggests selling or holding. It says hold only when the price is at least 5% below usual and has not been falling for two days. It needs prices from three different days first; with ForeverForge Auction installed, its earlier scans count too. Past prices are a guide, not a guarantee.
 
 ### Tracked materials
 
@@ -84,20 +91,20 @@ Use the buffer controls to reduce the recommended buyout prices, and the zoom co
 
 | Command | Action |
 | --- | --- |
-| `/fde` | Show or hide the dashboard |
-| `/fde start` | Start market scanning |
-| `/fde stop` | Stop market scanning |
-| `/fde debug` | Display diagnostic information |
+| `/prde` | Show or hide the dashboard |
+| `/prde start` | Start market scanning |
+| `/prde stop` | Stop market scanning |
+| `/prde debug` | Display diagnostic information |
 
 ## Understanding the numbers
 
-The maximum buyout represents an estimated break-even purchase price after the Auction House fee, reduced by your chosen profit buffer. Disenchanting is probabilistic: individual yields may vary and listed reagent prices do not guarantee successful sales.
+The maximum buyout is the expected reagent revenue after the Auction House fee, minus your minimum profit for that tier. "No profit" means the tier cannot reach its minimum at current prices. Disenchanting is probabilistic: individual yields may vary and listed reagent prices do not guarantee successful sales.
 
 Incomplete auction results are marked in orange with `~`. Stale or unavailable prices cannot be used for synchronization. The level 56–60 armor formula remains experimental.
 
 ## Privacy & performance
 
-Forever DE runs entirely inside the WoW client using native game APIs. Settings and cached prices are stored locally. No credentials, external connections, telemetry or desktop companion are required. The addon respects Auction House query throttling and does not automate purchases, bids, sales or disenchanting.
+Forever Paulraph DE runs entirely inside the WoW client using native game APIs. Settings and cached prices are stored locally. No credentials, external connections, telemetry or desktop companion are required. The addon respects Auction House query throttling and does not automate purchases, bids, sales or disenchanting.
 
 ## Development
 
@@ -113,9 +120,14 @@ Forever DE runs entirely inside the WoW client using native game APIs. Settings 
 | `Auction.lua` | Native Auction House API adapter |
 | `Scanner.lua` | Query scheduling, state transitions and retries |
 | `ForeverForge.lua` | Optional integration adapter and target synchronization |
+| `Materials.lua` | Reagent price history, sell or hold advice and current value of purchases |
+| `SellView.lua` | Sell tab |
+| `Log.lua` | Saved log of recent Sniper sessions |
+| `Watchlist.lua` | High priority items: purchase memory and prices near the limit |
+| `WatchView.lua` | High prio tab |
 | `SniperView.lua` | Integration-specific interface |
 | `UI.lua` | Dashboard rendering and controls |
-| `ForeverDE.lua` | Application lifecycle and slash commands |
+| `ForeverPaulraphDE.lua` | Application lifecycle and slash commands |
 
 Modules communicate through WoW's private addon namespace. There are no additional runtime libraries. The optional ForeverForge adapter uses version-checked integration interfaces, including internal interfaces that may change in future ForeverForge releases.
 
@@ -140,7 +152,7 @@ Update the TOC version and `CHANGELOG.md`, merge into `master` through a pull re
 ```sh
 git switch master
 git pull --ff-only origin master
-git tag -a release/1.1.2 -m "Forever DE 1.1.2"
+git tag -a release/1.1.2 -m "Forever Paulraph DE 1.1.2"
 git push origin release/1.1.2
 ```
 
@@ -150,14 +162,14 @@ The configured release pipeline validates the addon, packages the installable ZI
 
 ## Feedback & contributions
 
-Found a bug or have an idea for a new feature? Open an [issue on GitHub](https://github.com/Findaa/Forever-DE-Tracker/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.
+Found a bug or have an idea for a new feature? Open an [issue on GitHub](https://github.com/paulraph/Forever-DE-Tracker/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 
-Forever DE Tracker is licensed under the [MIT License](https://opensource.org/license/mit).
+Forever Paulraph DE is licensed under the [MIT License](https://opensource.org/license/mit).
 
 Copyright © 2026 Findaa.
 
 ---
 
-*Forever DE is an independent community addon and is not affiliated with Blizzard Entertainment or the ForeverForge developers.*
+*Forever Paulraph DE is an independent community addon and is not affiliated with Blizzard Entertainment or the ForeverForge developers.*

@@ -28,7 +28,8 @@ function Scanner:stop(message)
     self:note(message or "Stopped")
 end
 
-function Scanner:start(once)
+-- interval optionally replaces config.queryInterval for this scan.
+function Scanner:start(once, interval)
     if not self.opened then
         self:note("Open the Auction House first")
         return
@@ -37,6 +38,7 @@ function Scanner:start(once)
         return
     end
     self.mode = once and "once" or "continuous"
+    self.interval = interval
     self.completed, self.index = {}, 1
     self:note("Starting scan")
 end
@@ -51,7 +53,7 @@ function Scanner:retry(id)
     end
     self.retries[id], self.phase[id], self.completed[id] = true, "queued", nil
     if self.mode == "idle" then
-        self.mode = "retry"
+        self.mode, self.interval = "retry", nil
     end
     self:note("Retry queued")
 end
@@ -73,6 +75,7 @@ function Scanner:finish(phase, price, message, delay)
     end
     if price then
         self.db.prices[request.id] = { price = price, at = time(), partial = phase == "partial" }
+        if phase == "ready" and self.onPrice then self.onPrice(request.id, price) end
     end
     self.phase[request.id], self.completed[request.id] = phase, true
     self.pending = nil
@@ -98,7 +101,7 @@ function Scanner:receive(kind, argument)
     end
     if full or price then
         local message = (price and model.money(price) or "No buyouts") .. " (" .. count .. " results)"
-        self:finish(price and (full and "ready" or "partial") or "empty", price, message .. (full and "" or " — partial results"), config.queryInterval)
+        self:finish(price and (full and "ready" or "partial") or "empty", price, message .. (full and "" or " — partial results"), self.interval or config.queryInterval)
     end
 end
 

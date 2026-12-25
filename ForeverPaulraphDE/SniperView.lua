@@ -88,12 +88,20 @@ function View.new(parent, sniper, session, widgets, palette)
     local opportunity = CreateFrame("Frame", nil, parent)
     opportunity:SetWidth(410)
     self.opportunity = opportunity
-    text(opportunity, 14, 0, 380, "NEXT OPPORTUNITY", 10, palette.muted)
+    text(opportunity, 14, 0, 190, "NEXT OPPORTUNITY", 10, palette.muted)
+    self.sound = button(opportunity, "", 224, 5, 174, function()
+        sniper:nextAlertSound()
+        self:render()
+    end, nil, nil, 20)
     self.item = text(opportunity, 14, -19, 380, "", 13, palette.gold)
     self.item:SetHeight(30)
     self.item:SetWordWrap(true)
-    self.details = text(opportunity, 14, -53, 380, "", 11, palette.muted)
-    self.details:SetHeight(42)
+    self.profit = text(opportunity, 14, -51, 232, "", 20, palette.green)
+    self.profit:SetFont(STANDARD_TEXT_FONT, 20, "OUTLINE")
+    self.tier = text(opportunity, 246, -54, 150, "", 14, palette.gold, "RIGHT")
+    self.tier:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
+    self.details = text(opportunity, 14, -77, 380, "", 11, palette.muted)
+    self.details:SetHeight(30)
     self.details:SetWordWrap(true)
     local function buy()
         if not self.buy:IsEnabled() or not sniper.candidate then return end
@@ -102,7 +110,7 @@ function View.new(parent, sniper, session, widgets, palette)
             sniper:recover(err)
         end
     end
-    self.buy = button(opportunity, "Buy displayed item", 14, -101, 384, buy, nil, "start", 32, 13)
+    self.buy = button(opportunity, "Buy displayed item", 14, -113, 384, buy, nil, "start", 32, 13)
     self.onMouseWheel = function(_, delta)
         if delta ~= 0 and parent:IsVisible() then buy() end
     end
@@ -114,13 +122,14 @@ function View.new(parent, sniper, session, widgets, palette)
         end
     end
     bindWheel(parent)
-    self.budget = text(opportunity, 14, -141, 380, "", 11, palette.price)
-    self.funds = text(opportunity, 14, -155, 380, "", 10, palette.muted)
-    self.diagnostics = text(opportunity, 14, -170, 380, "", 10, palette.muted)
+    self.earned = text(opportunity, 14, -153, 380, "", 11, palette.green)
+    self.budget = text(opportunity, 14, -169, 380, "", 11, palette.price)
+    self.funds = text(opportunity, 14, -183, 380, "", 10, palette.muted)
+    self.diagnostics = text(opportunity, 14, -198, 380, "", 10, palette.muted)
     self.diagnostics:SetHeight(40)
     self.diagnostics:SetWordWrap(true)
-    self.pending = text(opportunity, 14, -216, 380, "", 10, palette.orange)
-    text(opportunity, 14, -232, 380, "Scroll anywhere in Sniper to buy a found item. 56–60 armor: unverified.", 10, palette.muted)
+    self.pending = text(opportunity, 14, -244, 380, "", 10, palette.orange)
+    text(opportunity, 14, -260, 380, "Scroll in this window to buy a found item. 56–60 armor: unverified.", 10, palette.muted)
     for _, section in ipairs({self.limits, self.filters}) do
         section.header:SetScript("OnClick", function()
             if self.budgetInput:HasFocus() then self.budgetInput:ClearFocus() end
@@ -151,8 +160,8 @@ function View:layout()
     end
     self.opportunity:ClearAllPoints()
     self.opportunity:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, y - 4)
-    self.opportunity:SetHeight(250)
-    self.height = 79 - y + 254
+    self.opportunity:SetHeight(278)
+    self.height = 79 - y + 282
     if self.onResize then self.onResize(self.height) end
 end
 
@@ -171,6 +180,7 @@ function View:render()
     local notice = self.filterNoticeUntil and "  |  Changes applied" or ""
     self.filters.header:SetFDECaption((self.filters.expanded and "-  " or "+  ") .. self.filters.title .. notice)
     self.status:SetText(sniper.status)
+    self.sound:SetFDECaption("Alert sound: " .. addon.model.alertSound(db).name)
     if sniper.refreshing then
         local _, _, done, count = sniper.scanner:getStatus()
         self.progress:SetValue(count > 0 and done / count or 0)
@@ -196,11 +206,15 @@ function View:render()
     self.diagnostics:SetText(not sniper.refreshing and sniper.diagnostics or "Prices refresh automatically. Stop other AH scanners.")
     self.item:SetText(entry and entry.name or "No opportunity ready")
     local money = addon.model.money
-    self.details:SetText(entry and string.format("%s · Required level %d\nBuyout: %s   Expected return: %s\nExpected profit: %s", entry.group, entry.level, money(entry.cost), money(entry.revenue), money(entry.revenue - entry.cost)) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or "Press Start to scan and begin a session."))
+    self.profit:SetText(entry and "Profit: " .. money(entry.revenue - entry.cost) or "")
+    self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.band(entry.level) or "")
+    self.tier:SetTextColor(unpack(entry and entry.group == "Armor" and {0.55, 0.75, 1} or {0.90, 0.74, 0.40}))
+    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or "Press Start to scan and begin a session."))
     local countdown = sniper.running and not sniper.refreshing and math.max(0, math.ceil((sniper.refreshAt or GetTime()) - GetTime()))
     local current = self.session:current()
     local pending = current and #current.pending or 0
     self.budget:SetText("Budget left: " .. money(self.session:available()) .. (countdown and string.format("  |  Refresh %d:%02d", math.floor(countdown / 60), countdown % 60) or ""))
+    self.earned:SetText(current and string.format("Session profit: %s bought (%d)  |  %s found (%d)", money(current.revenue - current.spent), #current.purchases, money(current.reportedProfit or 0), current.reported or 0) or "")
     self.funds:SetText("Bag gold: " .. money(GetMoney()))
     local review = not sniper.running and pending > 0
     self.review:SetShown(review)

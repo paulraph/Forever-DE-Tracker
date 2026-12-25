@@ -1,0 +1,109 @@
+# Pricing math
+
+How the addon decides the most you should pay for an item to disenchant. The code is `Config.lua` (yields, fee), `model.threshold()` in `Model.lua`, and `Sniper:limits()` in `Sniper.lua`. All amounts are in copper.
+
+**Two rules for any change here:** revenue is always net of the 5% Auction House cut, and the yields already include the Arcane Salvager bonus. Apply each exactly once.
+
+## Formula
+
+```
+gross  = sum of (expected quantity × reagent unit price)
+net    = gross × (1 − 0.05)          AH cut on selling the reagents
+profit = max(tier minimum in silver × 100, net × floor / 100)
+cap    = net − profit                maximum buyout
+```
+
+- The cut applies to the sale of the reagents. The buyer pays no cut on the equipment, so nothing is deducted from the buyout.
+- The tier minimum (`db.minProfit[group .. level]`) is silver kept on average, after the cut. The floor (`db.profitFloor`, 0–50, default 0) is a share of net revenue, not a return on cost.
+- If the cap falls below 1 copper, the state is `unprofitable` and there is no cap. The Sniper ignores that tier and the ForeverForge export creates no target for it (and removes its previous managed one).
+- The reagent price is the lowest unit buyout seen in the scan, regardless of how many units are listed at it.
+- `model.threshold()` also returns net revenue, which the Sniper records as the expected return.
+
+## Yields
+
+Bands are **required** level. Uncommon items usually have an item level 5 higher, so band 46–50 corresponds to item level 51–55 in the usual disenchant tables.
+
+Expected quantity is `chance × average stack`. The table compares the values in `Config.lua` with this model:
+
+- Armor: 75% dust, 20% essence, 5% shard. Weapons: 20% dust, 75% essence, 5% shard.
+- Average stack is the midpoint of the base range, **plus 0.5 for the Arcane Salvager** on dust and essence. Shards get no bonus.
+
+| Band | Material | Base stack | Average with Salvager | Armor (model / config) | Weapons (model / config) |
+| --- | --- | --- | --- | --- | --- |
+| 46–50 | Dream Dust | 2–5 | 4 | 3 / 3 | 0.8 / 0.8 |
+| 46–50 | Lesser Eternal Essence | 1–2 | 2 | 0.4 / 0.455 (see below) | 1.5 / 1.5 |
+| 46–50 | Small Brilliant Shard | 1 | 1 | 0.05 / 0.02 | 0.05 / 0.05 |
+| 51–55 | Illusion Dust | 1–2 | 2 | 1.5 / 1.5 | 0.4 / 0.4 |
+| 51–55 | Greater Eternal Essence | 1–2 | 2 | 0.4 / 0.4 | 1.5 / 1.5 |
+| 51–55 | Large Brilliant Shard | 1 | 1 | 0.05 / 0.05 | 0.05 / 0.05 |
+| 56–60 | Illusion Dust | 2–5 | 4 | 3 / 3 | 0.8 / 0.8 |
+| 56–60 | Greater Eternal Essence | 2–3 | 3 | 0.6 / 0.6 | 2.25 / 2.25 |
+| 56–60 | Large Brilliant Shard | 1 | 1 | 0.05 / 0.05 | 0.05 / 0.05 |
+
+Armor 46–50 is the exception. Its essence term is `0.23 * 2 * 0.33` of a *Greater* Eternal Essence: a 23% chance of 2 Lesser, converted at 3 Lesser = 1 Greater. Its implied split is 75 / 23 / 2, and it uses the Greater price where weapons in the same band use the Lesser price directly. At the sample prices below, this changes net revenue by under 2%.
+
+## What is known and what is inferred
+
+- **Known:** the values in `Config.lua`, and that the upstream README says they assume the Arcane Salvager.
+- **Published:** base stack sizes by required level for Forever, and the approximate dust / essence split, from [wow-professions](https://www.wow-professions.com/forever/disenchanting-guide). It gives shards as 3–5%. It lists Greater Eternal Essence at 56–60 as 1–3, which the recorded results below contradict.
+- **Checked:** the +0.5 bonus and the 2–3 essence stack, see below. The [item tooltip](https://www.wowhead.com/forever/item=279985/arcane-salvager) gives no number.
+- **Provisional:** armor 56–60 is marked `provisional` in the config.
+
+Still thin: weapons in every band (13 disenchants in total), and armor at 56–60 with the Salvager active (39).
+
+## Recorded disenchants (checked 25 December 2026)
+
+With the Salvager active, recorded by ForeverForge Auction on the maintainer's account:
+
+| Armor band | Disenchants | Dust | Essence | Shard | Expected quantities (recorded / config) |
+| --- | --- | --- | --- | --- | --- |
+| 46–50 | 469 | 77%, avg 3.98 | 19%, avg 2.11 Lesser | 3.6% | dust 3.07 / 3, Lesser 0.41 / 0.455, shard 0.036 / 0.02 |
+| 51–55 | 277 | 75%, avg 1.92 | 21%, avg 2.12 Greater | 3.6% | dust 1.44 / 1.5, Greater 0.45 / 0.4, shard 0.036 / 0.05 |
+| 56–60 | 39 | 77%, avg 3.97 | 23%, avg 2.89 Greater | 0% | dust 3.05 / 3, Greater 0.67 / 0.6, shard 0 / 0.05 |
+
+Net revenue from the recorded armor 46–50 quantities is within 1% of the config. For armor 51–55 it is about 7% higher, which is within the sampling error of 59 essence drops, so the config was left alone. Armor 56–60 is mostly one item, Runecloth Shoulders; its stack sizes match the config, and 9 essence drops are too few to change the rate.
+
+At 56–60, the data shipped with Mastercraft (118 armor disenchants without the Salvager) gives Greater Eternal Essence 22% of the time, 2–3 each, average 2.65. Disenchantry's table also says 2–3. The config assumed 1–3 until this was corrected.
+
+## Sample numbers
+
+At the sample prices in `tests/run.lua` (Dream Dust 29s, Illusion Dust 18s, Lesser Essence 1g40s, Greater Essence 4g14s, Small Shard 1g44s, Large Shard 2g71s), in silver. These are test prices, not current market prices.
+
+| Tier | Net revenue | Net without Salvager | Profit at 5% | Profit at 8% | ROI at a flat 15s |
+| --- | --- | --- | --- | --- | --- |
+| Armor 46–50 | 145.1 | 119.1 | 7.3 | 11.6 | 11.5% |
+| Armor 51–55 | 195.8 | 150.1 | 9.8 | 15.7 | 8.3% |
+| Armor 56–60 | 300.1 | 254.4 | 15.0 | 24.0 | 5.3% |
+| Weapons 46–50 | 228.4 | 175.8 | 11.4 | 18.3 | 7.0% |
+| Weapons 51–55 | 609.7 | 460.5 | 30.5 | 48.8 | 2.5% |
+| Weapons 56–60 | 911.4 | 762.3 | 45.6 | 72.9 | 1.7% |
+
+- One percentage demands about six times more silver from the top tier than from the bottom one.
+- If the +0.5 model is right, the Salvager is worth 15–24% of net revenue. Without it, buying at a 5–8% margin loses money.
+
+## Not modelled
+
+- Variance. The cap is an average; a single disenchant can return far less than the item cost.
+- Reagent prices dropping, or being undercut, before the materials sell.
+- Auction deposits lost on unsold listings.
+
+## Why silver per tier
+
+Before this, one percentage buffer applied to every tier. As the sample table shows, it asked too little of the cheap tiers or too much of the expensive ones.
+
+Defaults are in `Config.lua` (`minProfit`): about 7–10% of net revenue at real prices. That leaves room for reagent prices to fall before the materials sell: recorded purchases show the armor 51–55 materials moving between 153s and 174s within a few days. About 3% (4 / 5 / 8 and 6 / 14 / 20) is the bare minimum; it finds more items, but a 3% price drop removes the profit. `model.initialize()` replaces earlier defaults that were never edited (`db.minProfitVersion`).
+
+A full Auction House scan on 25 December 2026, compared with reagent prices an hour later (silver):
+
+| Tier | Net revenue | Cheapest listing | 5% of variants are at or below | Default minimum |
+| --- | --- | --- | --- | --- |
+| Armor 46–50 | 113.3 | 104 | 107 | 8 |
+| Armor 51–55 | 153.1 | 145 | 154 | 15 |
+| Armor 56–60 | 239.5 | 231 | 245 | 25 |
+| Weapons 46–50 | 174.3 | 200 | 205 | 12 |
+| Weapons 51–55 | 448.6 | 411 | 443 | 30 |
+| Weapons 56–60 | 672.2 | 621 | 685 | 45 |
+
+Listings sit close to break-even in most tiers, so a high minimum finds nothing except new, underpriced listings. No setting makes a tier profitable while its cheapest listing costs more than its net revenue.
+
+A flat minimum becomes a thinner margin as reagent prices rise; the floor exists to cover that. The old `db.buffer` value is discarded on load, not converted, because carrying it over as a floor would bring the original problem back.

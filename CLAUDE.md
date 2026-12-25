@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Forever Paulraph DE is a fork of Findaa's Forever DE, a World of Warcraft: Forever addon (Lua 5.1, no libraries, no build step). It scans Auction House prices for six enchanting reagents, derives maximum buyout prices for equipment worth disenchanting, and has a built-in "Sniper" that finds such equipment for the player to buy. The addon itself is `ForeverPaulraphDE/`.
+
+## Commands
+
+Run everything from the repository root; tests load modules by relative path.
+
+```sh
+bash scripts/validate.sh    # what CI runs: luac5.1 syntax check, TOC file check, tests
+lua5.1 tests/run.lua        # all tests (also loads tests/native.lua, tests/watch.lua and tests/ui.lua)
+lua5.1 tests/native.lua     # Sniper/Session/SniperView tests only
+```
+
+Without Lua 5.1 installed, Neovim's LuaJIT runs the tests: `nvim --clean -l tests/run.lua`.
+
+There is no test framework or per-test filter: tests are plain `assert`s in sequential `local function testX()` blocks, and the first failure aborts the run. The files mock WoW globals (`C_AuctionHouse`, `GetTime`, `time`, `CreateFrame`, ...) and share that global state, so order matters. `tests/ui.lua` loads `UI.lua` with mocked widgets, so layout still needs checking in-game; `ForeverPaulraphDE.lua` is not loaded by any test.
+
+## Architecture
+
+Every file receives the private namespace via `local _, addon = ...` and attaches its module to it. Load order is the TOC order, and modules capture dependencies such as `addon.config` at load time. A new file must be added to `ForeverPaulraphDE.toc`, which also drives release packaging (file names must match `^[A-Za-z]+\.lua$`).
+
+`ForeverPaulraphDE.lua` wires everything together: it creates the objects on `ADDON_LOADED`, runs a 0.25s ticker that calls `scanner:tick()` / `sniper:tick()` and then `ui:render()`, and routes AH events. Views are polled: `render()` re-reads state every tick, and only visible views are rendered. The market is always visible on the left; tabs switch the right pane (Sniper, Session, High prio, Sell, Export).
+
+**One AH query stream, three possible owners.** The Scanner, the Sniper and the external ForeverForge addon must never query at once:
+- While `sniper.running`, the main ticker does not tick the scanner. For its periodic price refresh, the Sniper sets `refreshing`, starts the scanner in `once` mode and ticks it itself. Result events go to the scanner during a refresh and to the Sniper otherwise.
+- When `foreverForge.busy()`, the scanner and Sniper stop, and events are ignored.
+- Both keep a single outstanding request (`scanner.pending`, `sniper.request`), check `auction.ready()` before sending, and discard results that don't match it.
+
+**Pricing.** `Config.lua` holds the reagents and the six formulas (group × level band). `model.threshold()` returns a value plus a state: `ready`, `partial`, `stale`, `missing`, `failed` or `unprofitable` (cannot reach its minimum profit), plus revenue after the AH cut. Minimum profit is saved per tier in silver (`db.minProfit`), with an optional shared percentage (`db.profitFloor`); the higher applies. Yields already include the Arcane Salvager bonus: read `docs/design/pricing.md` before changing the math. The market pane displays `partial` values with `~`, but the Sniper and ForeverForge export must only act on `ready`. Stale age depends on `db.refreshMinutes` (`model.maxAge`). All prices are in copper; budgets are entered in gold.
+
+**Band keys.** Level bands such as `"46–50"` contain an en dash, not a hyphen. `group .. level` is the key for saved tier filters and price limits, and the same literals are repeated in `Sniper.lua` and `SniperView.lua`.
+
+**Purchases (`Sniper.lua`, `Session.lua`).** The Sniper browses, queues item keys, checks individual listings, and sets one `candidate`. `buy()` revalidates the listing, reserves its cost in the session, and only then calls `PlaceBid`. A purchase counts as spent only when `AUCTION_HOUSE_PURCHASE_COMPLETED` confirms its auction ID, which can arrive after the session has ended. Unconfirmed entries stay in `pending`, reserving budget, until confirmed or reviewed manually after the session ends. `buy()` must only ever be triggered by player input (click or mouse wheel); the addon does not automate purchases.
+
+After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
+
+**Search rounds.** The Sniper browses one tier per query (`nextTier()`), sorted by price, so one page usually covers everything within that tier's cap. `queued` remembers the price and tier each queued item was accepted for, so `outdated()` can drop it without a query. `deadEnds` holds items whose details could not be read and that had no offer. A `sweeps` count in the log (version 2) is one round over all enabled tiers.
+
+**High priority items (`Watchlist.lua`).** `db.watch` stores confirmed purchases across sessions; `live` holds prices seen this session and is not saved. Every `watchInterval` the Sniper spends one regular query slot on them: a `SearchForItemKeys` batch, or a single item search when the batch is unavailable or went unanswered twice in a row. A batch replaces the browse results, so it waits (up to `watchRepeat`) for remaining pages.
+
+**Session log (`Log.lua`).** `db.sniperLog` keeps the last 20 Sniper sessions (settings, reagent prices, caps, price floors per tier, offers with outcomes, query times) for tuning. Pass a result to `clearCandidate()` whenever an offer ends, or the log loses its outcome.
+
+**Sell or hold (`Materials.lua`).** `db.priceDays[id][day]` keeps daily averages of complete reagent scans (UTC days). `advice()` compares the last price with them. Recorded purchase revenue is never changed; `worth()` revalues purchases at the last scanned prices. Missing days are filled from ForeverForge through `foreverForge.dailyPrices()`, which is read-only and checks the data shape instead of the version.
+
+**Clocks.** `time()` is for saved data (price age, sessions); `GetTime()` is for in-session scheduling and timeouts.
+
+**Saved data.** `ForeverPaulraphDEDB` is per character. `model.initialize()` validates and defaults settings, and `Session.new()` migrates session data, so new saved fields need to tolerate old or malformed data.
+
+**ForeverForge export (`ForeverForge.lua`, `ExportView.lua`).** This optional integration uses ForeverForge internals and is gated to exactly version 2.16.2; the Export tab only exists when `detect()` succeeds. `busy()` is not version-gated: it must keep protecting the shared query stream on any version. Targets it creates carry a `foreverPaulraphDEManagedTarget` marker and are always disabled. Sync replaces only marked targets and must never touch the user's own.
+
+The README's architecture table predates the built-in Sniper: it omits `Session.lua`, `Sniper.lua`, `SessionView.lua` and `ExportView.lua`, and `SniperView.lua` is now the native Sniper tab rather than the ForeverForge one.
+
+## Releases
+
+Work happens on `develop`; `master` holds stable releases and is updated by pull request. To release, set `## Version` in `ForeverPaulraphDE/ForeverPaulraphDE.toc`, add a matching `## X.Y.Z` section to `CHANGELOG.md`, merge to `master`, then push an annotated `release/X.Y.Z` tag from there. The tag triggers publishing to GitHub Releases and CurseForge. The workflow fails if the tag and TOC version differ, the changelog section is empty, or the commit is not on `master`.

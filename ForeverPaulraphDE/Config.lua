@@ -1,0 +1,66 @@
+local _, addon = ...
+
+addon.config = {
+    auctionFee = 0.05,
+    maxMinProfit = 9999,
+    maxProfitFloor = 50,
+    maxAge = 90,
+    queryInterval = 3,
+    queryTimeout = 15,
+    timeoutBackoff = 5,
+    tickInterval = 0.25,
+    sniperQueryInterval = 0.75,
+    -- Pause before offering the next listing, so one flick of the mouse wheel cannot buy twice.
+    nextListingDelay = 1,
+    -- Listings loaded longer ago than this are searched again before being offered.
+    listingMaxAge = 30,
+    -- High priority items: seconds between checks and between repeats of an unchanged price.
+    watchInterval = 15,
+    watchRepeat = 60,
+    -- Items whose details cannot be read are checked again after this many seconds, or when they get cheaper.
+    deadEndRepeat = 600,
+    -- Watch prices up to this share over the maximum buyout, and items bought at least this often.
+    watchMargin = 0.15,
+    watchMinBought = 2,
+    -- One SearchForItemKeys query accepts at most 100 items; purchases take up to watchFrequent of them.
+    watchLimit = 100,
+    watchFrequent = 60,
+    watchSaved = 300,
+    -- Sell or hold: days of daily averages to keep and to compare with, and days needed before advising.
+    priceDaysKept = 30,
+    priceDaysUsed = 14,
+    adviceMinDays = 3,
+    adviceMaxAge = 1800,
+    -- Shares above and below the usual price that count as high and low. Most reagents move 3-5% a day.
+    adviceHigh = 0.05,
+    adviceLow = 0.05,
+    -- A price that dropped by more than this two days running is falling: selling beats waiting.
+    adviceFalling = 0.03,
+    recentDays = 7,
+    -- The first sound is the default. id is used when the client lacks the named SOUNDKIT entry.
+    alertSounds = {
+        { key = "whisper", name = "Whisper", kit = "TELL_MESSAGE", id = 3081 },
+        { key = "ready", name = "Ready check", kit = "READY_CHECK", id = 8960 },
+        { key = "raid", name = "Raid warning", kit = "RAID_WARNING", id = 8959 },
+        { key = "coins", name = "Coins", kit = "LOOT_WINDOW_COIN_SOUND", id = 120 },
+        { key = "off", name = "Off" },
+    },
+    reagents = {
+        { id = 11176, name = "Dream Dust" },
+        { id = 16204, name = "Illusion Dust" },
+        { id = 16202, name = "Lesser Eternal Essence" },
+        { id = 16203, name = "Greater Eternal Essence" },
+        { id = 14343, name = "Small Brilliant Shard" },
+        { id = 14344, name = "Large Brilliant Shard" },
+    },
+    -- Greater Eternal Essence drops 2-3 at required level 56-60, but 1-2 at 51-55. See docs/design/pricing.md.
+    -- minProfit: default minimum profit in silver, after the AH cut. Yields include the Arcane Salvager bonus.
+    formulas = {
+        { group = "Armor", level = "46–50", minProfit = 8, yields = { [11176] = 3, [16203] = 0.23 * 2 * 0.33, [14343] = 0.02 } },
+        { group = "Armor", level = "51–55", minProfit = 15, yields = { [16204] = 1.5, [16203] = 0.4, [14344] = 0.05 } },
+        { group = "Armor", level = "56–60", minProfit = 25, provisional = true, yields = { [16204] = 3, [16203] = 0.6, [14344] = 0.05 } },
+        { group = "Weapons", level = "46–50", minProfit = 12, yields = { [16202] = 1.5, [11176] = 0.8, [14343] = 0.05 } },
+        { group = "Weapons", level = "51–55", minProfit = 30, yields = { [16203] = 1.5, [16204] = 0.4, [14344] = 0.05 } },
+        { group = "Weapons", level = "56–60", minProfit = 45, yields = { [16203] = 2.25, [16204] = 0.8, [14344] = 0.05 } },
+    },
+}

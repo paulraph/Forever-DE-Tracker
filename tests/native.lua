@@ -1,6 +1,6 @@
 local addon = {}
-local root = "ForeverDE/"
-for _, file in ipairs({"Config", "Model", "Auction", "Scanner", "Session", "Sniper"}) do assert(loadfile(root .. file .. ".lua"))("ForeverDE", addon) end
+local root = "ForeverPaulraphDE/"
+for _, file in ipairs({"Config", "Model", "Auction", "Scanner", "Session", "Watchlist", "Log", "Materials", "Sniper"}) do assert(loadfile(root .. file .. ".lua"))("ForeverPaulraphDE", addon) end
 local clock = 100
 GetTime = function() return clock end
 time = function() return 1000 end
@@ -10,7 +10,7 @@ for _, r in ipairs(addon.config.reagents) do db.prices[r.id] = {price = 10000, a
 local scanner = addon.Scanner.new(db)
 scanner:setAuctionOpen(true)
 ForeverForgeAuction = nil
-assert(loadfile(root .. "ForeverForge.lua"))("ForeverDE", addon)
+assert(loadfile(root .. "ForeverForge.lua"))("ForeverPaulraphDE", addon)
 assert(not addon.foreverForge.detect() and not addon.foreverForge.busy())
 local session = addon.Session.new(db)
 local sniper = addon.Sniper.new(scanner, session)
@@ -349,7 +349,7 @@ testTierFiltersAndLowGold()
 print("PASS: unknown item status, malformed metadata, low bag gold with higher threshold, six persistent tier filters and session recovery")
 
 local function testTierCheckboxes()
-    assert(loadfile(root .. "SniperView.lua"))("ForeverDE", addon)
+    assert(loadfile(root .. "SniperView.lua"))("ForeverPaulraphDE", addon)
     local previousCreateFrame = CreateFrame
     local checks = {}
     local function noop() end
@@ -403,12 +403,23 @@ local function testTierCheckboxes()
     view.filters.header.OnClick()
     view.limits.header.OnClick()
     assert(view.height == expandedHeight)
+    assert(view.sound.caption == "Alert sound: Whisper")
     assert(#checks == 6)
     for _, check in ipairs(checks) do
         assert(check.checked and check.checkedTexture and check.width == 22 and check.height == 22)
     end
     assert(view.start.width == view.stop.width and view.start.height > view.refresh.height)
     assert(view.buy.height > view.skip.height)
+    session:start(50)
+    native.candidate = {id = 1, name = "Test Sword", group = "Weapons", level = 53, cost = 10000, revenue = 12345}
+    session:report(native.candidate)
+    view:render()
+    assert(view.profit.text == "Profit: " .. addon.model.money(2345) and view.tier.text == "WEAPONS 51–55")
+    assert(view.earned.text:find(addon.model.money(2345) .. " found (1)", 1, true))
+    native.candidate = nil
+    view:render()
+    assert(view.profit.text == "")
+    session:finish()
     for index, check in ipairs(checks) do
         check.checked = false
         check.OnClick(check)
@@ -478,6 +489,54 @@ local function testTierCheckboxes()
     assert(purchases == 6)
     CreateFrame = previousCreateFrame
 end
+
+local function testAlertSound()
+    local played = {}
+    local previousPlay, previousKit = PlaySound, SOUNDKIT
+    PlaySound = function(id, channel) played[#played + 1] = {id, channel} end
+    SOUNDKIT = {TELL_MESSAGE = 5000}
+    local db = addon.model.initialize({})
+    assert(db.alertSound == "whisper" and addon.model.initialize({alertSound = "gone"}).alertSound == "whisper")
+    local native = addon.Sniper.new(addon.Scanner.new(db), addon.Session.new(db))
+    native.running, native.refreshAt = true, GetTime() + 100
+    local key, found = {itemID = 1}, nil
+    native.limits = function() return {}, 0 end
+    native.entry = function() if found then return found end return nil, "price" end
+    local previousAH = C_AuctionHouse
+    C_AuctionHouse = {GetNumItemSearchResults = function() return 3 end, GetItemSearchResultInfo = function() return {} end}
+    local function results()
+        native.request = {kind = "item", key = key, at = GetTime()}
+        native:receive("ITEM_SEARCH_RESULTS_UPDATED", key)
+    end
+    results()
+    assert(#played == 0)
+    -- One sound per opportunity, however many listings match.
+    found = {cost = 1, revenue = 2}
+    results()
+    assert(native.candidate and #played == 1 and played[1][1] == 5000 and played[1][2] == "Master")
+    -- Changing the sound previews it, uses the fallback ID and is saved.
+    native:nextAlertSound()
+    assert(#played == 2 and played[2][1] == 8960 and addon.model.initialize(db).alertSound == "ready")
+    for _ = 1, 3 do native:nextAlertSound() end
+    assert(db.alertSound == "off" and #played == 4)
+    results()
+    assert(#played == 4)
+    native:nextAlertSound()
+    assert(db.alertSound == "whisper" and #played == 5)
+    -- No sound when the listing cannot be bought because a price refresh is due.
+    native.refreshAt = GetTime()
+    results()
+    assert(#played == 5)
+    -- A failing sound must not break the search.
+    PlaySound = function() error("sound") end
+    native.refreshAt = GetTime() + 100
+    results()
+    assert(native.candidate)
+    PlaySound, SOUNDKIT, C_AuctionHouse = previousPlay, previousKit, previousAH
+end
+
+testAlertSound()
+print("PASS: alert sound plays once per buyable opportunity, previews, turns off and is saved")
 
 testTierCheckboxes()
 print("PASS: six Sniper checkbox controls, correct tier mapping and saved selection")

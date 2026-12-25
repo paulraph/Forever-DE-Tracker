@@ -1,12 +1,16 @@
 local addon = {}
 for _, name in ipairs({"Config", "Model", "Auction", "Scanner"}) do
-    assert(loadfile("ForeverDE/" .. name .. ".lua"))("ForeverDE", addon)
+    assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
 end
 local clock = 0
 function GetTime() return clock end
 function time() return 1000 + clock end
 local model = addon.model
-local db = model.initialize({buffer = 0, scale = 1})
+local db = model.initialize({scale = 1})
+local function setMinimums(target, silver)
+    for _, formula in ipairs(addon.config.formulas) do target.minProfit[formula.group .. formula.level] = silver end
+end
+setMinimums(db, 0)
 local prices = {2900, 1800, 14000, 41400, 14400, 27100}
 for index, reagent in ipairs(addon.config.reagents) do
     db.prices[reagent.id] = {price = prices[index], at = time()}
@@ -14,25 +18,69 @@ end
 local expected = {
     (3*2900 + .23*2*.33*41400 + .02*14400)*.95,
     (1.5*1800 + .4*41400 + .05*27100)*.95,
-    (3*1800 + .5*41400 + .05*27100)*.95,
+    (3*1800 + .6*41400 + .05*27100)*.95,
     (1.5*14000 + .8*2900 + .05*14400)*.95,
     (1.5*41400 + .4*1800 + .05*27100)*.95,
-    (1.875*41400 + .8*1800 + .05*27100)*.95,
+    (2.25*41400 + .8*1800 + .05*27100)*.95,
 }
 for index, formula in ipairs(addon.config.formulas) do
     local value = model.threshold(formula, db, {}, time())
     assert(math.abs(value - expected[index]) < 0.00001)
-    db.buffer = 20
-    assert(math.abs(model.threshold(formula, db, {}, time()) - expected[index]*.8) < 0.00001)
-    db.buffer = 0
+    db.profitFloor = 20
+    local cap, state, net = model.threshold(formula, db, {}, time())
+    assert(math.abs(cap - expected[index]*.8) < 0.00001 and state == "ready" and math.abs(net - expected[index]) < 0.00001)
+    db.profitFloor = 0
+    -- Only this tier's minimum applies, in silver, after the AH cut.
+    assert(model.setMinProfit(db, formula, "15"))
+    assert(math.abs(model.threshold(formula, db, {}, time()) - (expected[index] - 1500)) < 0.00001)
+    -- The higher of the silver minimum and the percentage floor wins.
+    db.profitFloor = 1
+    assert(math.abs(model.threshold(formula, db, {}, time()) - (expected[index] - math.max(1500, expected[index]*.01))) < 0.00001)
+    db.profitFloor = 50
+    assert(math.abs(model.threshold(formula, db, {}, time()) - expected[index]*.5) < 0.00001)
+    db.profitFloor = 0
+    db.minProfit[formula.group .. formula.level] = 9999
+    cap, state = model.threshold(formula, db, {}, time())
+    assert(cap == nil and state == "unprofitable")
+    db.minProfit[formula.group .. formula.level] = 0
 end
 assert(model.money(12345) == "1g 23s 45c")
-assert(model.initialize({buffer = 100, scale = 0}).buffer == 50)
+local function testProfitSettings()
+    local key = "Weapons56–60"
+    -- Upgrading from 1.2.5: the old buffer is dropped and defaults appear.
+    local saved = model.initialize({buffer = 8})
+    assert(saved.buffer == nil and saved.profitFloor == 0)
+    for _, formula in ipairs(addon.config.formulas) do
+        assert(saved.minProfit[formula.group .. formula.level] == formula.minProfit and formula.minProfit > 0)
+    end
+    -- Edits, including 0, survive a reload; other tiers keep their values.
+    assert(model.setMinProfit(saved, addon.config.formulas[6], "55") and model.setMinProfit(saved, addon.config.formulas[1], "0"))
+    assert(model.setProfitFloor(saved, "3"))
+    saved = model.initialize(saved)
+    assert(saved.minProfit[key] == 55 and saved.minProfit["Armor46–50"] == 0 and saved.minProfit["Armor51–55"] == 15 and saved.profitFloor == 3)
+    -- Invalid or unchanged input leaves the saved value alone.
+    for _, value in ipairs({"", "abc", "-1", "2.5", "10000", "55"}) do
+        assert(not model.setMinProfit(saved, addon.config.formulas[6], value) and saved.minProfit[key] == 55)
+    end
+    assert(not model.setProfitFloor(saved, "51") and saved.profitFloor == 3)
+    -- Malformed saved data falls back to defaults.
+    saved = model.initialize({minProfit = {[key] = "x", ["Armor46–50"] = -4}, profitFloor = {}})
+    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 8 and saved.profitFloor == 0)
+    assert(model.initialize({minProfit = "bad"}).minProfit[key] == 45)
+    -- Untouched first defaults are replaced once; edited values stay, even when set to an old default later.
+    saved = model.initialize({minProfit = {[key] = 40, ["Armor46–50"] = 9}})
+    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 9)
+    saved = model.initialize({minProfitChecked = true, minProfit = {[key] = 20, ["Armor46–50"] = 12}})
+    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 12 and saved.minProfitVersion == 2)
+    model.setMinProfit(saved, addon.config.formulas[6], "20")
+    assert(model.initialize(saved).minProfit[key] == 20)
+end
+testProfitSettings()
 assert(model.initialize({scale = 0}).scale == .65)
 assert(select(2, model.threshold(addon.config.formulas[1], db, {[11176] = "failed"}, time())) == "failed")
 assert(select(2, model.threshold(addon.config.formulas[1], db, {}, time()+model.maxAge(db)+1)) == "stale")
 assert(select(2, model.threshold(addon.config.formulas[1], model.initialize(), {}, time())) == "missing")
-print("PASS: six formulas, margin, formatting, settings, failed/stale/missing prices")
+print("PASS: six formulas, minimum profit, floor, formatting, persistence, failed/stale/missing prices")
 local requests = {}
 local ready = true
 Enum = {AuctionHouseSortOrder = {Price = 0}}
@@ -86,7 +134,7 @@ testPartialResults()
 print("PASS: incomplete auction data remains explicitly provisional")
 
 local function testForeverForgeIntegration()
-    assert(loadfile("ForeverDE/ForeverForge.lua"))("ForeverDE", addon)
+    assert(loadfile("ForeverPaulraphDE/ForeverForge.lua"))("ForeverPaulraphDE", addon)
     local integration = addon.foreverForge
     local version = "2.16.2"
     C_AddOns = {GetAddOnMetadata = function() return version end}
@@ -108,7 +156,8 @@ local function testForeverForgeIntegration()
             notified = notified + 1
         end,
     }
-    local fresh = model.initialize({buffer = 10})
+    local fresh = model.initialize({profitFloor = 10})
+    setMinimums(fresh, 0)
     for index, reagent in ipairs(addon.config.reagents) do
         fresh.prices[reagent.id] = {price = prices[index], at = time()}
     end
@@ -128,6 +177,11 @@ local function testForeverForgeIntegration()
     end
     assert(integration.sync(scanner, 20, true) == 6 and #targets == 7 and forgotten == 5)
     assert(integration.sync(scanner, 20, false) == 5 and #targets == 6 and forgotten == 11)
+    -- A tier that cannot reach its minimum is skipped and its old target removed.
+    fresh.minProfit["Weapons56–60"] = 9999
+    assert(integration.sync(scanner, 20, false) == 4 and #targets == 5 and forgotten == 16)
+    fresh.minProfit["Weapons56–60"] = 0
+    assert(integration.sync(scanner, 20, false) == 5 and #targets == 6 and forgotten == 20)
     assert(not integration.sync(scanner, 0, false))
     ForeverForgeAuction.Sniper.running = true
     assert(not integration.sync(scanner, 50, false))
@@ -148,11 +202,28 @@ local function testForeverForgeIntegration()
     targets[7] = targets[2]
     assert(not integration.sync(scanner, 50, false))
     targets[7] = nil
-    version = "2.16.3"
+    version = "2.17.11"
     assert(not integration.detect() and not integration.sync(scanner, 50, false))
+    -- Other versions cannot export, but their activity still stops our searches.
+    local api = ForeverForgeAuction
+    assert(not integration.busy())
+    api.Sniper.running = true
+    assert(integration.busy())
+    api.Sniper.running = false
+    api.Sniper.ActiveTile = function() return {} end
+    assert(integration.busy())
+    api.Sniper.ActiveTile = function() error("changed") end
+    assert(integration.busy())
+    api.Sniper.ActiveTile = nil
+    api.PurchaseChain = function() return true end
+    assert(integration.busy())
+    api.PurchaseChain = nil
+    assert(not integration.busy())
+    ForeverForgeAuction = {}
+    assert(not integration.busy())
     ForeverForgeAuction = nil
     assert(not integration.detect() and not integration.busy())
-    assert(notified == 3 and targets[1] == manual)
+    assert(notified == 5 and targets[1] == manual)
 end
 
 testForeverForgeIntegration()
@@ -161,17 +232,17 @@ print("PASS: optional integration, target mapping, disabled targets, resync, exp
 assert(loadfile("tests/native.lua"))()
 
 for _, value in ipairs({0, 1, 23, 50, "17"}) do
-    assert(model.parseBuffer(value) == tonumber(value))
+    assert(model.parseWhole(value, 50) == tonumber(value))
 end
 for _, value in ipairs({-1, 51, 2.5, "", "abc", "1e309", 0/0}) do
-    assert(model.parseBuffer(value) == nil)
+    assert(model.parseWhole(value, 50) == nil)
 end
-print("PASS: buffer input validation")
+print("PASS: whole-number input validation")
 
 local function testPurchaseReview()
     local addon = {}
-    for _, name in ipairs({"Config", "Model", "Session", "Sniper", "SessionView"}) do
-        assert(loadfile("ForeverDE/" .. name .. ".lua"))("ForeverDE", addon)
+    for _, name in ipairs({"Config", "Model", "Session", "Watchlist", "Log", "Materials", "Sniper", "SessionView"}) do
+        assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
     end
     local now = 1000
     time = function() return now end
@@ -202,13 +273,13 @@ local function testPurchaseReview()
     StaticPopup_Show = function(_, name, cost, data)
         opened = {name = name, cost = cost, data = data}
     end
-    local session = addon.Session.new({})
+    local session = addon.Session.new({prices = {}})
     assert(session:start(50))
-    local sniper = addon.Sniper.new({}, session)
+    local sniper = addon.Sniper.new({db = session.db}, session)
     sniper.running = true
     local active = session:current()
     local view = addon.SessionView.new({}, session, sniper, widgets, {orange = {1, 0.5, 0}, muted = {0.5, 0.5, 0.5}})
-    local popup = StaticPopupDialogs.FOREVERDE_RESOLVE_PENDING
+    local popup = StaticPopupDialogs.FOREVERPAULRAPHDE_RESOLVE_PENDING
     view:render()
     assert(not view.resolve.shown)
     local pending = {id = 10, name = "Test Sword", cost = 10000, revenue = 15000, requestedAt = now}
@@ -238,3 +309,6 @@ end
 
 testPurchaseReview()
 print("PASS: review list only actionable after session ends, duplicate and late callback protection")
+
+assert(loadfile("tests/watch.lua"))()
+assert(loadfile("tests/ui.lua"))()

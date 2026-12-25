@@ -30,7 +30,8 @@ function Session:start(gold)
         return false, "Enter a budget of 1–10000 gold"
     end
     self:finish()
-    table.insert(self.db.nativeSessions, 1, {budget = gold * 10000, started = time(), spent = 0, revenue = 0, purchases = {}, pending = {}})
+    table.insert(self.db.nativeSessions, 1, {budget = gold * 10000, started = time(), spent = 0, revenue = 0, reported = 0, reportedProfit = 0, purchases = {}, pending = {}})
+    self.reportedIDs = {}
     for i = #self.db.nativeSessions, 21, -1 do
         if #self.db.nativeSessions[i].pending == 0 then table.remove(self.db.nativeSessions, i) end
     end
@@ -54,6 +55,8 @@ function Session:merge(index)
     newer.budget = newer.budget + older.budget
     newer.spent = newer.spent + older.spent
     newer.revenue = newer.revenue + older.revenue
+    newer.reported = (newer.reported or 0) + (older.reported or 0)
+    newer.reportedProfit = (newer.reportedProfit or 0) + (older.reportedProfit or 0)
     for _, entry in ipairs(older.purchases) do table.insert(newer.purchases, entry) end
     table.sort(newer.purchases, function(a, b) return a.at > b.at end)
     table.remove(sessions, index)
@@ -84,6 +87,17 @@ function Session:hasAuction(id)
     return false
 end
 
+-- Counts an opportunity shown to the player, once per auction.
+function Session:report(entry)
+    local current = self:current()
+    if not current or current.ended or not entry.id then return end
+    self.reportedIDs = self.reportedIDs or {}
+    if self.reportedIDs[entry.id] then return end
+    self.reportedIDs[entry.id] = true
+    current.reported = (current.reported or 0) + 1
+    current.reportedProfit = (current.reportedProfit or 0) + entry.revenue - entry.cost
+end
+
 function Session:reserve(entry)
     if entry.cost > self:remaining() or self:hasAuction(entry.id) then return false end
     table.insert(self:current().pending, entry)
@@ -99,6 +113,7 @@ function Session:settle(session, entry, purchased)
                 session.revenue = session.revenue + entry.revenue
                 entry.at = entry.requestedAt or time()
                 table.insert(session.purchases, 1, entry)
+                if self.onPurchase then self.onPurchase(entry) end
             end
             return true
         end

@@ -1,19 +1,24 @@
 ## Interface: 16001
-## Title: Forever DE
-## Author: Findaa
+## Title: Forever Paulraph DE
+## Author: Paulraph (fork of Forever DE by Findaa)
 ## Notes: Live disenchant values and auction diagnostics
 ## Version: 1.2.5
 ## OptionalDeps: ForeverForge_Auction
-## SavedVariablesPerCharacter: ForeverDEDB
+## SavedVariablesPerCharacter: ForeverPaulraphDEDB
 Config.lua
 Model.lua
 Auction.lua
 Scanner.lua
 ForeverForge.lua
 Session.lua
+Watchlist.lua
+Log.lua
+Materials.lua
 Sniper.lua
 ExportView.lua
 SniperView.lua
 SessionView.lua
+WatchView.lua
+SellView.lua
 UI.lua
-ForeverDE.lua
+ForeverPaulraphDE.lua

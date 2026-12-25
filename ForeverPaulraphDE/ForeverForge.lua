@@ -3,7 +3,7 @@ local integration = {}
 addon.foreverForge = integration
 
 local supportedVersion = "2.16.2"
-local marker = "foreverDEManagedTarget"
+local marker = "foreverPaulraphDEManagedTarget"
 
 function integration.detect()
     local api = ForeverForgeAuction
@@ -21,12 +21,14 @@ function integration.detect()
     return api
 end
 
+-- Works with any ForeverForge version: only the export changes its data and needs the exact version.
+-- These signals were checked in 2.16.2 and 2.17.11. An error counts as busy.
 function integration.busy()
-    local api = integration.detect()
-    if not api then
+    local api = ForeverForgeAuction
+    local sniper = type(api) == "table" and api.Sniper
+    if type(sniper) ~= "table" then
         return false
     end
-    local sniper = api.Sniper
     if sniper.running then
         return true
     end
@@ -39,6 +41,23 @@ function integration.busy()
         if not ok or busy then return true end
     end
     return false
+end
+
+-- Daily price averages from ForeverForge's own scans: [day] = {sum, count}. Read-only, so it
+-- checks the shape of the data instead of the version; anything unexpected gives an empty table.
+function integration.dailyPrices(id)
+    local ok, result = pcall(function()
+        local found = {}
+        local days = ForeverForgeAuction.Market.Book().days[tostring(id)]
+        for day, values in pairs(days) do
+            local own = values[7] and not values[8]
+            if own and type(day) == "number" and type(values[3]) == "number" and type(values[4]) == "number" then
+                found[day] = {sum = values[3], count = values[4]}
+            end
+        end
+        return found
+    end)
+    return ok and result or {}
 end
 
 local function categoryPath(classID)
@@ -82,7 +101,7 @@ function integration.sync(scanner, budgetGold, experimental)
     local api = integration.detect()
     if not api then return nil, "Unsupported ForeverForge version" end
     if integration.busy() then return nil, "Stop ForeverForge Sniper first" end
-    if select(2, scanner:getStatus()) then return nil, "Stop the Forever DE scan first" end
+    if select(2, scanner:getStatus()) then return nil, "Stop the Forever Paulraph DE scan first" end
     if not budgetGold or budgetGold ~= math.floor(budgetGold) or budgetGold < 1 or budgetGold > 10000 then
         return nil, "Enter a budget of 1–10000 gold per target"
     end
@@ -100,17 +119,20 @@ function integration.sync(scanner, budgetGold, experimental)
         known[key] = true
         if not formula.provisional or experimental then
             local price, state = scanner:getThreshold(formula, now)
-            if state ~= "ready" or not price or price ~= price or price == math.huge or price < 1 then
-                return nil, formula.group .. " " .. formula.level .. ": refresh prices (" .. state .. ")"
+            -- An unprofitable tier gets no target; its previous managed target is removed below.
+            if state ~= "unprofitable" then
+                if state ~= "ready" or not price or price ~= price or price == math.huge or price < 1 then
+                    return nil, formula.group .. " " .. formula.level .. ": refresh prices (" .. state .. ")"
+                end
+                local lower, upper = formula.level:match("^(%d+).-(%d+)$")
+                if not lower or not upper then return nil, "Invalid level range" end
+                local cap = math.floor(price)
+                local target = { catPath = paths[formula.group], qualities = {[rarity] = true},
+                    minLevel = tonumber(lower), maxLevel = tonumber(upper), maxPrice = cap,
+                    maxAvg = cap, spendCap = budgetGold * 10000, on = false }
+                target[marker] = key
+                targets[#targets + 1] = target
             end
-            local lower, upper = formula.level:match("^(%d+).-(%d+)$")
-            if not lower or not upper then return nil, "Invalid level range" end
-            local cap = math.floor(price)
-            local target = { catPath = paths[formula.group], qualities = {[rarity] = true},
-                minLevel = tonumber(lower), maxLevel = tonumber(upper), maxPrice = cap,
-                maxAvg = cap, spendCap = budgetGold * 10000, on = false }
-            target[marker] = key
-            targets[#targets + 1] = target
         end
     end
     local sniper = api.Sniper

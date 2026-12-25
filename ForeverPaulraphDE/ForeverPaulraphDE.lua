@@ -23,11 +23,11 @@ events:SetScript("OnEvent", function(_, event, argument)
         if argument ~= addonName then
             return
         end
-        ForeverDEDB = addon.model.initialize(ForeverDEDB)
-        scanner = addon.Scanner.new(ForeverDEDB)
-        session = addon.Session.new(ForeverDEDB)
+        ForeverPaulraphDEDB = addon.model.initialize(ForeverPaulraphDEDB)
+        scanner = addon.Scanner.new(ForeverPaulraphDEDB)
+        session = addon.Session.new(ForeverPaulraphDEDB)
         sniper = addon.Sniper.new(scanner, session)
-        ui = addon.UI.new(scanner, ForeverDEDB, addonName, sniper, session)
+        ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session)
         ui.frame:Hide()
         ui:render()
         events:UnregisterEvent("ADDON_LOADED")
@@ -49,11 +49,13 @@ events:SetScript("OnEvent", function(_, event, argument)
         return
     end
     if event == "PLAYER_LOGOUT" then
+        ui:commitFields()
         sniper:stop("Logged out")
         return
     elseif event == "AUCTION_HOUSE_SHOW" then
         auctionOpen = true
         scanner:setAuctionOpen(true)
+        sniper.materials:import()
         ui.frame:Show()
     elseif event == "AUCTION_HOUSE_CLOSED" then
         auctionOpen = false
@@ -76,8 +78,8 @@ events:SetScript("OnEvent", function(_, event, argument)
     ui:render()
 end)
 
-SLASH_FOREVERDE1 = "/fde"
-SlashCmdList.FOREVERDE = function(message)
+SLASH_FOREVERPAULRAPHDE1 = "/prde"
+SlashCmdList.FOREVERPAULRAPHDE = function(message)
     if not scanner then
         return
     end

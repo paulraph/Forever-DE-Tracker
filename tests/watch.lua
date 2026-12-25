@@ -1,0 +1,497 @@
+-- Sniper query savings, consecutive listings, high priority items and reported profit.
+local addon = {}
+for _, name in ipairs({"Config", "Model", "Auction", "Scanner", "ForeverForge", "Session", "Watchlist", "Log", "Materials", "Sniper", "WatchView", "SellView"}) do
+    assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
+end
+addon.foreverForge = {busy = function() return false end}
+unpack = unpack or table.unpack
+local config = addon.config
+local clock, money = 100, 1e9
+GetTime = function() return clock end
+time = function() return 1000 + clock end
+GetMoney = function() return money end
+Enum = {AuctionHouseSortOrder = {Price = 0, Name = 1}, AuctionHouseFilter = {UncommonQuality = 8}}
+-- Item IDs are names here: every item is a level 53 weapon.
+GetItemInfo = function(item) return "Sword " .. tostring(item), nil, 2, 55, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
+C_Item = nil
+local sent, rows, listings, full, bids
+local function setup(saved)
+    sent, rows, listings, full, bids = {}, {}, {}, true, 0
+    local function send(kind) return function(argument) sent[#sent + 1] = {kind = kind, argument = argument} end end
+    C_AuctionHouse = {
+        IsThrottledMessageSystemReady = function() return true end,
+        MakeItemKey = function(id) return {itemID = id} end,
+        GetItemKeySampleLink = function(key) return "item:" .. key.itemID end,
+        SendBrowseQuery = send("browse"), RequestMoreBrowseResults = send("more"),
+        SendSearchQuery = send("item"), SearchForItemKeys = send("watch"),
+        GetBrowseResults = function() return rows end,
+        HasFullBrowseResults = function() return full end,
+        GetNumItemSearchResults = function() return #listings end,
+        GetItemSearchResultInfo = function(_, i) return listings[i] end,
+        PlaceBid = function() bids = bids + 1 end,
+    }
+    local db = addon.model.initialize(saved or {})
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 10000, at = time()} end
+    local market = addon.Scanner.new(db)
+    market:setAuctionOpen(true)
+    local session = addon.Session.new(db)
+    return addon.Sniper.new(market, session), session, db, market
+end
+local function step(sniper, seconds) clock = clock + (seconds or 1); sniper:tick(); return sent[#sent] end
+local function browsed(sniper) sniper:receive("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end
+local function row(id, price) return {itemKey = {itemID = id}, minPrice = price} end
+local function listing(id, price) return {auctionID = id, buyoutAmount = price} end
+
+local function testBrowseSavings()
+    local sniper = setup()
+    sniper:start()
+    local cap = sniper:limits()["Weapons51–55"].cap
+    for _, formula in ipairs(config.formulas) do
+        sniper:setTier(formula.group, formula.level, formula.group == "Weapons" and formula.level == "51–55")
+    end
+    -- Only the enabled class and levels are requested.
+    local query = step(sniper).argument
+    assert(#query.itemClassFilters == 1 and query.itemClassFilters[1].classID == 2 and query.minLevel == 51 and query.maxLevel == 55)
+    -- More pages load while prices stay within the limit, and stop once they pass it.
+    full = false
+    rows = {row(1, cap - 10), row(2, cap)}
+    browsed(sniper)
+    assert(sniper.moreBrowse and #sniper.keys == 2)
+    rows = {row(1, cap - 10), row(2, cap), row(3, cap + 1)}
+    sniper.request = {kind = "browse", at = clock}
+    browsed(sniper)
+    assert(not sniper.moreBrowse and #sniper.keys == 2)
+    -- Unsorted results do not prove that later pages are too expensive.
+    rows = {row(4, cap + 5), row(5, 10), row(6, cap + 1)}
+    sniper.request = {kind = "browse", at = clock}
+    browsed(sniper)
+    assert(sniper.moreBrowse)
+end
+
+local function testTierRounds()
+    local sniper, _, db = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    rows = {}
+    local function searched()
+        local query = step(sniper).argument
+        browsed(sniper)
+        return query.itemClassFilters[1].classID .. ":" .. query.minLevel .. "-" .. query.maxLevel
+    end
+    local seen = {}
+    for i = 1, 6 do seen[i] = searched() end
+    assert(table.concat(seen, " ") == "4:46-50 4:51-55 4:56-60 2:46-50 2:51-55 2:56-60")
+    assert(searched() == "4:46-50")
+    -- A tier that is switched off or cannot reach its minimum is left out.
+    db.minProfit["Armor51–55"] = 1e6
+    assert(searched() == "4:56-60")
+    sniper:setTier("Armor", "46–50", false)
+    assert(searched() == "4:56-60" and searched() == "2:46-50")
+    sniper:stop()
+end
+
+local function testDeadEnds()
+    local sniper, _, db = setup()
+    local readable = GetItemInfo
+    sniper:start()
+    sniper.watchAt = math.huge
+    for _, formula in ipairs(config.formulas) do
+        sniper:setTier(formula.group, formula.level, formula.group == "Weapons" and formula.level == "51–55")
+    end
+    GetItemInfo = function() end
+    local function search(...)
+        rows = {...}
+        sniper.keys, sniper.index = {}, 1
+        assert(step(sniper).kind == "browse")
+        browsed(sniper)
+        return #sniper.keys
+    end
+    -- An unreadable item is checked once, then again only when cheaper or much later.
+    assert(search(row(1, 100)) == 1)
+    assert(step(sniper).kind == "item")
+    listings = {listing(1, 100)}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(not sniper.candidate and search(row(1, 100)) == 0 and search(row(1, 120)) == 0)
+    assert(search(row(1, 99)) == 1)
+    clock = clock + config.deadEndRepeat
+    db.prices = {}
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 10000, at = time()} end
+    sniper.refreshAt = math.huge
+    assert(search(row(1, 100)) == 1)
+    -- Once the game can read it, it is treated like any other item.
+    step(sniper)
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(search(row(1, 100)) == 0)
+    GetItemInfo = readable
+    assert(search(row(1, 100)) == 1)
+    -- Queued items that no longer fit after a settings change are dropped without a query, unreadable ones too.
+    local cap = sniper:limits()["Weapons51–55"].cap
+    GetItemInfo = function(item) if tostring(item):find("9") then return end return readable(item) end
+    sniper.metadata = {}
+    assert(search(row(2, cap - 5), row(9, cap - 4), row(3, cap - 5000)) == 3)
+    db.minProfit["Weapons51–55"] = db.minProfit["Weapons51–55"] + 10
+    assert(step(sniper).argument.itemID == 3)
+    listings = {}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 3})
+    assert(step(sniper).kind == "browse")
+    GetItemInfo = readable
+    sniper:stop()
+end
+
+local function testRefreshKeepsQueue()
+    local sniper, _, _, market = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    step(sniper)
+    rows = {row(1, 10), row(2, 20), row(3, 30)}
+    browsed(sniper)
+    step(sniper)
+    listings = {listing(1, 10)}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate)
+    sniper.refreshAt = clock
+    step(sniper)
+    assert(sniper.refreshing and not sniper.candidate)
+    addon.auction.results = function() return 10000, 1, true end
+    local started = clock
+    for _, reagent in ipairs(config.reagents) do
+        sniper:tick()
+        market:receive("commodity", reagent.id)
+        clock = clock + config.sniperQueryInterval
+    end
+    assert(clock - started < 5 and market.mode == "idle")
+    -- The item on offer is checked again first, then the rest of the queue. Nothing is browsed again.
+    sniper:tick()
+    assert(sent[#sent].kind == "item" and sent[#sent].argument.itemID == 1)
+    listings = {}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(step(sniper).argument.itemID == 2)
+    -- A manual scan keeps the slower interval.
+    market:start(true)
+    assert(market.interval == nil)
+end
+
+local function testNextListing()
+    local sniper, session = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    step(sniper)
+    rows = {row(1, 100)}
+    browsed(sniper)
+    step(sniper)
+    listings = {listing(12, 300), listing(11, 100), listing(13, 1e8), listing(10, 200)}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate.id == 11 and session:current().reported == 1)
+    local queries, profit = #sent, sniper.candidate.revenue - 100
+    -- A second wheel event straight after a purchase must not buy the next listing.
+    sniper:buy(); sniper:buy(); sniper:tick(); sniper:buy()
+    clock = clock + config.nextListingDelay - 0.1
+    sniper:tick(); sniper:buy()
+    assert(bids == 1 and not sniper.candidate)
+    step(sniper, 0.2)
+    assert(sniper.candidate.id == 10 and #sent == queries)
+    -- A listing that disappeared makes way for the next one.
+    table.remove(listings, 4)
+    sniper:buy()
+    assert(bids == 1 and not sniper.candidate)
+    step(sniper, 1.1)
+    assert(sniper.candidate.id == 12 and #sent == queries)
+    assert(session:current().reported == 3 and session:current().reportedProfit == 3 * profit - 300)
+    -- The same auction is reported once, and Skip drops the whole item.
+    session:report(sniper.candidate)
+    assert(session:current().reported == 3)
+    sniper:skip()
+    step(sniper)
+    assert(not sniper.candidate and #sent == queries + 1)
+    -- Results loaded too long ago are searched again instead of offered.
+    listings = {listing(20, 100), listing(21, 100)}
+    sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    sniper.listings.at = clock - config.listingMaxAge
+    sniper:buy()
+    assert(step(sniper, 1.1).kind == "item" and not sniper.candidate)
+end
+
+local function testWatchedItems()
+    local sniper, session, db = setup()
+    sniper:start()
+    local cap = sniper:limits()["Weapons51–55"].cap
+    step(sniper)
+    rows = {row(1, math.floor(cap * 1.1)), row(2, math.floor(cap * 1.14)), row(3, math.floor(cap * 1.5))}
+    browsed(sniper)
+    local items = sniper.watch:list()
+    assert(#items == 2 and items[1].key.itemID == 1 and items[2].key.itemID == 2 and #sniper.keys == 0)
+    -- One batch query per interval; a price that dropped goes to the front of the queue.
+    sniper.keys, sniper.index = {{itemID = 50}, {itemID = 1}}, 1
+    assert(step(sniper).kind == "watch" and #sent[#sent].argument == 2)
+    rows = {row(1, cap - 100)}
+    browsed(sniper)
+    assert(#sniper.keys == 2 and sniper.keys[1].itemID == 1 and sniper.keys[2].itemID == 50)
+    assert(not sniper.watch:list()[2].price)
+    assert(step(sniper).kind == "item" and sent[#sent].argument.itemID == 1)
+    listings = {listing(1, cap - 100)}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    sniper:skip()
+    sniper.keys, sniper.index = {}, 1
+    -- A skipped item is not offered again at the same price straight away, but is after a price change.
+    assert(step(sniper, config.watchInterval).kind == "watch")
+    browsed(sniper)
+    assert(#sniper.keys == 0)
+    rows = {row(1, cap - 200)}
+    assert(step(sniper, config.watchInterval).kind == "watch")
+    browsed(sniper)
+    assert(#sniper.keys == 1)
+    -- Prices far above the limit are no longer watched.
+    rows = {row(1, cap * 2)}
+    sniper.keys = {}
+    assert(step(sniper, config.watchInterval).kind == "watch")
+    browsed(sniper)
+    assert(#sniper.watch:list() == 1)
+    -- The batch waits for the tier's remaining pages, but not forever.
+    sniper.refreshAt = math.huge
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id].at = time() end
+    sniper.moreBrowse = true
+    assert(step(sniper, config.watchInterval).kind == "more")
+    sniper.request, sniper.moreBrowse = nil, true
+    assert(step(sniper, config.watchRepeat).kind == "watch" and not sniper.moreBrowse)
+    -- One unanswered batch is tried again; after two in a row, single items are checked.
+    step(sniper, config.queryTimeout + 1)
+    assert(not sniper.watchSingle and step(sniper, config.watchInterval).kind == "watch")
+    step(sniper, config.queryTimeout + 1)
+    assert(step(sniper, config.watchInterval).kind == "item" and sniper.request.watched)
+    sniper:stop()
+
+    -- Confirmed purchases are remembered; the second one makes an item frequent in later sessions.
+    for id = 1, 3 do
+        sniper:start()
+        assert(session:reserve({id = id, key = {itemID = id < 3 and 7 or 8}, name = "Sword 7", group = "Weapons", level = 53, cost = 100, revenue = 150}))
+        sniper:confirm(id)
+        sniper:confirm(id)
+        sniper:stop()
+    end
+    local again = setup(db)
+    items = again.watch:list()
+    assert(#items == 1 and items[1].frequent and items[1].bought == 2 and items[1].key.itemID == 7)
+    assert(again.watch.db.watch["7:0:0:0"].profit == 100)
+    again:start()
+    assert(step(again).kind == "watch")
+    -- Disabled tiers stay in the list but are not queried.
+    again:setTier("Weapons", "51–55", false)
+    assert(#again.watch:list() == 1 and #again.watch:list(again:limits()) == 0)
+    -- Earlier purchases seed the list once; malformed entries are dropped.
+    db.watch = nil
+    assert(#setup(db).watch:list() == 1)
+    db.watch = {bad = {bought = 5}, worse = 3}
+    assert(#setup(db).watch:list() == 0 and not next(db.watch))
+    -- The saved list and the batch stay bounded.
+    local watch = setup().watch
+    for id = 1, config.watchSaved + 20 do
+        for _ = 1, 2 do watch:purchase({key = {itemID = id}, name = "x", group = "Armor", level = 48, cost = 1, revenue = 2, at = id}) end
+        watch:observe({itemID = 1000 + id}, {name = "y", group = "Armor", band = "46–50"}, 100, 100)
+    end
+    local count = 0
+    for _ in pairs(watch.db.watch) do count = count + 1 end
+    assert(count == config.watchSaved and #watch:list() == config.watchLimit)
+end
+
+local function testWatchView()
+    local function control()
+        return setmetatable({SetText = function(self, value) self.value = value end, SetEnabled = function(self, value) self.enabled = value end},
+            {__index = function() return function() end end})
+    end
+    local widgets = {text = control, panel = function() end, button = function(_, _, _, _, _, click) local b = control(); b.click = click; return b end}
+    local sniper = setup()
+    local view = addon.WatchView.new(control(), sniper, widgets, {gold = {1}, muted = {1}, price = {1}, green = {1}, orange = {1}})
+    view:render()
+    assert(view.pageLabel.value:find("Nothing yet", 1, true) and view.rows[1].name.value == "")
+    for id = 1, 15 do sniper.watch:observe({itemID = id}, {name = "Item " .. id, group = "Armor", band = "46–50"}, 90 + id, 100) end
+    view:render()
+    assert(view.rows[1].name.value == "Item 1" and view.rows[1].over.value == "-9%" and view.next.enabled)
+    view.next.click()
+    assert(view.rows[1].over.value == "+5%" and view.rows[2].name.value == "" and not view.next.enabled)
+end
+
+testBrowseSavings()
+testTierRounds()
+testDeadEnds()
+testRefreshKeepsQueue()
+testNextListing()
+testWatchedItems()
+testWatchView()
+print("PASS: tier rounds, unreadable items, outdated queue entries and batch checks")
+print("PASS: early page stop, tier search, kept queue, next listing, reported profit, high priority checks, memory and tab")
+
+local function testSessionLog()
+    local sniper, session, db = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    step(sniper)
+    rows = {row(1, 100), row(2, 90)}
+    browsed(sniper)
+    local log = db.sniperLog[1]
+    assert(#db.sniperLog == 1 and log.tiers["Weapons51–55"].lowest == 90 and log.tiers["Weapons51–55"].under == 2)
+    assert(sniper.log:floor("Weapons51–55") == 90 and not sniper.log:floor("Armor51–55"))
+    -- A finished search stays the known floor until the next one sees a listing.
+    sniper.log:sweep()
+    assert(sniper.log:floor("Weapons51–55") == 90)
+    local function offer(id)
+        listings = {listing(id, 100)}
+        sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+        sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+        assert(sniper.candidate.id == id)
+    end
+    offer(1); clock = clock + 2; sniper:skip()
+    offer(2); step(sniper, 16)
+    offer(3); listings = {}; sniper:buy()
+    offer(4); sniper:buy()
+    assert(log.offers[4].result == "submitted")
+    offer(5); sniper:recover("broken")
+    offer(6); sniper:stop("Stopped")
+    -- A purchase can be confirmed after the session ended.
+    sniper:confirm(4)
+    for index, result in ipairs({"skipped", "expired", "gone", "bought", "error", "stopped"}) do
+        assert(log.offers[index].result == result and log.offers[index].tier == "Weapons51–55")
+    end
+    assert(log.offers[1].seconds == 2 and log.lastError == "broken" and log.counts.errors == 1)
+    assert(log.ended and log.reason == "Stopped" and #log.samples == 1 and log.samples[1].prices[16203] == 10000)
+    assert(log.samples[1].floors["Weapons51–55"] == 90 and log.queries.item.count == 6)
+    assert(session:current().reported == 6)
+    for _ = 1, 25 do sniper:start(); sniper:stop() end
+    assert(#db.sniperLog == 20)
+    db.sniperLog = "bad"
+    assert(#addon.Log.new(db).db.sniperLog == 0)
+end
+
+testSessionLog()
+print("PASS: session log of offers and outcomes, price floors, late confirmation, size limits")
+
+local function testBreakEven()
+    local sniper, _, db = setup()
+    local function prices(copper)
+        for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = copper, at = time()} end
+    end
+    -- No setting or price level allows paying more than the materials return after the AH cut.
+    for _, minimum in ipairs({0, 1, 45, 9999}) do
+        for _, floor in ipairs({0, 7, 50}) do
+            for _, copper in ipairs({1, 37, 1999, 30303, 999999}) do
+                for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level] = minimum end
+                db.profitFloor = floor
+                prices(copper)
+                for _, limit in pairs((sniper:limits())) do assert(limit.cap <= limit.revenue and limit.revenue - limit.cap >= minimum * 100 - 1) end
+            end
+        end
+    end
+    assert(not addon.model.setMinProfit(db, config.formulas[1], "-1"))
+    -- With a zero minimum, a price drop lowers the limit at once and blocks an item already on offer.
+    for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level] = 0 end
+    db.profitFloor = 0
+    prices(10000)
+    sniper:start()
+    local before = sniper:limits()["Weapons51–55"].cap
+    listings = {listing(1, before)}
+    sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate and sniper.candidate.cost <= sniper.candidate.revenue)
+    prices(9000)
+    assert(sniper:limits()["Weapons51–55"].cap < before)
+    sniper:buy()
+    assert(bids == 0 and not sniper.candidate)
+    sniper:stop()
+end
+
+testBreakEven()
+print("PASS: purchases never exceed break-even, and limits follow reagent prices")
+
+local function testMaterials()
+    local sniper, session, db, market = setup()
+    local materials, model, dust = sniper.materials, addon.model, 16204
+    local day = 86400
+    clock = 20812 * day + 40000 - 1000
+    local today = addon.Materials.today()
+    local function history(...)
+        db.priceDays[dust] = {}
+        for index, price in ipairs({...}) do db.priceDays[dust][today - index] = {sum = price * 2, count = 2} end
+    end
+    local function state(price, ...)
+        history(...)
+        db.prices[dust] = {price = price, at = time()}
+        materials:record(dust, price)
+        return materials:advice(dust).state
+    end
+    assert(state(2000, 2000) == "learning")
+    assert(state(2000, 2000, 2050, 1990) == "usual")
+    assert(state(2600, 2000, 2050, 1990) == "high")
+    assert(state(1600, 2000, 1990, 2050) == "low")
+    -- Dropping two days running means sell, one low day means hold.
+    assert(state(1500, 1800, 2200, 2400) == "falling")
+    -- The dust prices recorded on 22-25 December: low, but not falling two days running.
+    assert(state(2024, 2912, 2363, 1880) == "low")
+    db.prices[dust].at = time() - config.adviceMaxAge - 1
+    assert(materials:advice(dust).state == "stale")
+    db.prices[dust] = nil
+    assert(materials:advice(dust).state == "missing")
+    -- Complete scan results are recorded; partial ones are not. Old days are dropped.
+    db.priceDays[dust] = {[today - config.priceDaysKept] = {sum = 1, count = 1}}
+    market.pending = {id = dust, name = "Illusion Dust"}
+    market:finish("partial", 500, "", 0)
+    assert(not db.priceDays[dust][today])
+    market.pending = {id = dust, name = "Illusion Dust"}
+    market:finish("ready", 2000, "", 0)
+    assert(db.priceDays[dust][today].sum == 2000 and not db.priceDays[dust][today - config.priceDaysKept])
+    -- ForeverForge fills missing days only, from its own scans; unknown data is ignored.
+    local forge = {}
+    assert(loadfile("ForeverPaulraphDE/ForeverForge.lua"))("x", forge)
+    assert(not next(forge.foreverForge.dailyPrices(dust)))
+    addon.foreverForge.dailyPrices = forge.foreverForge.dailyPrices
+    local book = {[tostring(dust)] = {
+        [today] = {1, 1, 9, 9, 1, 1, 1}, [today - 1] = {1, 1, 6000, 3, 1, 1, 1}, [today - 2] = {1, 1, 50, 1, 1, 1, 1, 1}, [today - 3] = {1}, x = 5,
+    }}
+    ForeverForgeAuction = {Market = {Book = function() return {days = book} end}}
+    if next(forge.foreverForge.dailyPrices(dust)) then error("malformed history must be ignored as a whole") end
+    book[tostring(dust)].x = nil
+    materials:import()
+    assert(db.priceDays[dust][today].sum == 2000 and db.priceDays[dust][today - 1].sum == 6000)
+    assert(not db.priceDays[dust][today - 2] and not db.priceDays[dust][today - 3])
+    ForeverForgeAuction = nil
+    db.priceDays = {[dust] = {bad = 1, [5] = {sum = "x"}}}
+    assert(not next(addon.Materials.new(db).db.priceDays[dust]))
+
+    -- Purchases are revalued at the last scanned prices; the recorded profit stays as it was.
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 10000, at = 5} end
+    sniper:start()
+    local revenue = math.floor(model.net(config.formulas[5], db))
+    assert(session:reserve({id = 1, key = {itemID = 1}, name = "Sword", group = "Weapons", level = 53, cost = 10000, revenue = revenue}))
+    sniper:confirm(1)
+    local bought = session:current().purchases
+    assert(sniper.materials:worth(bought) == revenue)
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id].price = 5000 end
+    assert(math.abs(sniper.materials:worth(bought) - revenue / 2) <= 1 and session:current().revenue == revenue)
+    local count, cost, expected, now = sniper.materials:recent(db.nativeSessions, 7)
+    assert(count == 1 and cost == 10000 and expected == revenue and now < expected)
+    clock = clock + 8 * day
+    assert(sniper.materials:recent(db.nativeSessions, 7) == 0)
+    clock = clock - 8 * day
+    assert(model.money(-12345) == "-1g 23s 45c" and model.money(12345) == "1g 23s 45c")
+
+    -- The tab shows advice, holdings and the value after the AH cut.
+    GetItemCount = function(id, bank) assert(bank); return id == dust and 10 or 0 end
+    db.priceDays[dust] = {}
+    local function control()
+        return setmetatable({SetText = function(self, value) self.value = value end}, {__index = function() return function() end end})
+    end
+    local colors = setmetatable({}, {__index = function() return {1} end})
+    local view = addon.SellView.new(control(), sniper, session, {text = control, panel = function() end}, colors)
+    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 5000, at = time()} end
+    history(10000, 10000, 10000)
+    view:render()
+    assert(view.rows[dust].advice.value == "HOLD - low" and view.rows[dust].details.value:find("Have 10", 1, true))
+    assert(view.total.value:find(model.money(47500), 1, true) and view.recent.value:find("1 items bought", 1, true))
+    assert(view.rows[14344].advice.value:find("Learning", 1, true))
+    db.prices[14344] = nil
+    view:render()
+    assert(view.recent.value:find("scan all prices first", 1, true))
+    sniper:stop()
+end
+
+testMaterials()
+print("PASS: reagent price history, sell or hold advice, imported days, current value of purchases and Sell tab")

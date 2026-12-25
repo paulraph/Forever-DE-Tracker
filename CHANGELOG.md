@@ -4,7 +4,7 @@
 
 - Rename the fork to Forever Paulraph DE, with its own folder, saved settings, ForeverForge targets and `/prde` command, so it does not overwrite the original Forever DE. Settings from the original are not imported.
 - Show market values and maximum buyouts beside the Sniper in one wider window; tabs now switch only the right side.
-- Play a sound when an item is ready to buy. Choose Whisper (default), Ready check, Raid warning, Coins, Quest complete or Off in the Sniper; the choice is saved.
+- Play a sound when an item is ready to buy. Choose Whisper (default), Ready check, Raid warning, Coins, Quest complete, Abandon quest or Off in the Sniper; the choice is saved.
 - Replace the profit buffer with a minimum profit after the Auction House fee: a global percentage (7% by default), which each tier can replace with its own percentage or silver amount. The previous buffer setting is not carried over.
 - Show each tier's minimum both as a percentage and in silver, with the value not in use locked, and a bar comparing your profit with the most you would pay. A tier's own values are kept when switching. Silver amounts start at 8 / 15 / 25 for armor and 12 / 30 / 45 for weapons.
 - Show "No profit" for tiers that cannot reach their minimum, and leave them out of Sniper and ForeverForge targets.
@@ -19,7 +19,8 @@
 - Offer the next eligible listing of an item after a purchase, without another search. Skip drops all of that item's listings.
 - Search each enabled tier separately, cheapest first, and stop once prices pass that tier's maximum buyout. A full round now needs far fewer pages.
 - Check items the game cannot identify once, then again only when they get cheaper or after 10 minutes.
-- Play a sound when a purchase is confirmed, chosen separately from the sound for a found item.
+- Play a sound when a purchase is confirmed and another when it fails, each chosen separately from the sound for a found item.
+- Return the budget of a failed purchase after a few seconds instead of holding it until you review it, and search the item again. A late confirmation still counts.
 - Let an item already found finish before a price refresh, for up to 15 seconds, instead of dropping it without an alert.
 - Drop queued items that no longer fit after the minimum profit or reagent prices change.
 - Shorten the Sniper's price refresh and keep its queue, instead of starting the search again.

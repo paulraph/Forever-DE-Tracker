@@ -7,6 +7,7 @@ function Session.new(db)
     db.nativeSessions = type(db.nativeSessions) == "table" and db.nativeSessions or {}
     for _, session in ipairs(db.nativeSessions) do
         session.pending = session.pending or {}
+        session.failed = type(session.failed) == "table" and session.failed or nil
         session.ended = session.ended or time()
     end
     if db.nativePending then
@@ -83,6 +84,7 @@ function Session:hasAuction(id)
     for _, session in ipairs(self.db.nativeSessions) do
         for _, entry in ipairs(session.pending) do if entry.id == id then return true end end
         for _, entry in ipairs(session.purchases) do if entry.id == id then return true end end
+        for _, entry in ipairs(session.failed or {}) do if entry.id == id and not entry.retry then return true end end
     end
     return false
 end
@@ -100,8 +102,36 @@ end
 
 function Session:reserve(entry)
     if entry.cost > self:remaining() or self:hasAuction(entry.id) then return false end
+    self:takeFailed(entry.id)
     table.insert(self:current().pending, entry)
     return true
+end
+
+-- Removes and returns a failed purchase and its session.
+function Session:takeFailed(id)
+    for _, session in ipairs(self.db.nativeSessions) do
+        for i, entry in ipairs(session.failed or {}) do
+            if entry.id == id then return table.remove(session.failed, i), session end
+        end
+    end
+end
+
+-- Frees the budget of a purchase the game refused. It is remembered in case a confirmation still arrives.
+-- retry allows the same listing to be offered again.
+function Session:release(id, retry)
+    for _, session in ipairs(self.db.nativeSessions) do
+        for i, entry in ipairs(session.pending) do
+            if entry.id == id then
+                table.remove(session.pending, i)
+                entry.retry = retry or nil
+                session.failed = session.failed or {}
+                table.insert(session.failed, 1, entry)
+                while #session.failed > 100 do table.remove(session.failed) end
+                return true
+            end
+        end
+    end
+    return false
 end
 
 function Session:settle(session, entry, purchased)
@@ -128,7 +158,10 @@ function Session:confirm(id)
             if entry.id == id then return self:settle(session, entry, true) end
         end
     end
-    return false
+    local entry, session = self:takeFailed(id)
+    if not entry then return false end
+    table.insert(session.pending, entry)
+    return self:settle(session, entry, true)
 end
 
 function Session:review(session, entry, purchased)

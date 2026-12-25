@@ -247,6 +247,81 @@ local function testNextListing()
     assert(step(sniper, 1.1).kind == "item" and not sniper.candidate)
 end
 
+local function testFailedPurchases()
+    local sniper, session, db = setup()
+    local sounds = {}
+    sniper.playSound = function(_, setting) sounds[#sounds + 1] = setting end
+    sniper:start()
+    sniper.watchAt = math.huge
+    local budget = session:remaining()
+    local function find(...)
+        listings = {...}
+        sniper:clearCandidate()
+        sniper.keys, sniper.index, sniper.nextAt = {}, 1, 0
+        sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+        sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    end
+    -- A refused purchase: the next loaded listing is not offered, the item is searched again and the budget returns.
+    find(listing(1, 100), listing(2, 200))
+    sniper:buy()
+    assert(bids == 1 and session:remaining() == budget - 100)
+    clock = clock + 0.8
+    sniper:purchaseError(4)
+    assert(sounds[#sounds] == "missSound" and not sniper.listings and session:remaining() == budget - 100)
+    assert(db.sniperLog[1].offers[1].result == "missed" and db.sniperLog[1].counts.purchaseError4 == 1)
+    assert(step(sniper).kind == "item" and sent[#sent].argument.itemID == 1)
+    -- The refused listing can still show up for a moment; it is not offered again.
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate.id == 2)
+    step(sniper, config.failedHold)
+    assert(session:remaining() == budget and #session:current().pending == 0 and #session:current().failed == 1)
+    -- A confirmation arriving after all still counts, once.
+    sniper:confirm(1)
+    sniper:confirm(1)
+    assert(session:remaining() == budget - 100 and #session:current().purchases == 1 and #session:current().failed == 0)
+    assert(sounds[#sounds] == "buySound" and db.sniperLog[1].offers[1].result == "bought")
+    -- Errors are matched in order. If the oldest is confirmed, the error belonged to the next one.
+    find(listing(3, 100), listing(4, 100))
+    sniper:buy()
+    step(sniper, 1.1)
+    sniper:buy()
+    assert(bids == 3)
+    sniper:purchaseError(4)
+    sniper:confirm(3)
+    step(sniper, config.failedHold)
+    assert(#session:current().pending == 0 and session:current().failed[1].id == 4 and #session:current().purchases == 2)
+    assert(session:remaining() == budget - 200)
+    -- When the Auction House was only busy, the same listing may be tried again.
+    find(listing(5, 100))
+    sniper:buy()
+    sniper:purchaseError(7)
+    step(sniper, config.failedHold)
+    find(listing(5, 100))
+    assert(sniper.candidate and sniper.candidate.id == 5)
+    sniper:buy()
+    sniper:confirm(5)
+    assert(#session:current().purchases == 3 and #session:current().failed == 1)
+    -- Without an answer, a purchase stays reserved for review, and a later unrelated error changes nothing.
+    find(listing(6, 100))
+    sniper:buy()
+    step(sniper, config.purchaseWindow + 1)
+    local played = #sounds
+    sniper:purchaseError(4)
+    assert(#sounds == played and #session:current().pending == 1 and db.sniperLog[1].counts.purchasesUnanswered == 1)
+    -- Stopping frees known failures at once; an error just after stopping is handled too.
+    find(listing(7, 100))
+    sniper:buy()
+    sniper:purchaseError(4)
+    find(listing(8, 100))
+    sniper:buy()
+    sniper:stop()
+    assert(#session:current().pending == 2)
+    sniper:purchaseError(4)
+    assert(#session:current().pending == 1 and session:current().pending[1].id == 6 and #session:current().failed == 3)
+    db.nativeSessions[1].failed = "bad"
+    assert(not addon.Session.new(db):hasAuction(8))
+end
+
 local function testWatchedItems()
     local sniper, session, db = setup()
     sniper:start()
@@ -352,9 +427,10 @@ testDeadEnds()
 testRefreshKeepsQueue()
 testDealDuringRefresh()
 testNextListing()
+testFailedPurchases()
 testWatchedItems()
 testWatchView()
-print("PASS: deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")
+print("PASS: refused purchases, deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")
 print("PASS: early page stop, tier search, kept queue, next listing, reported profit, high priority checks, memory and tab")
 
 local function testSessionLog()

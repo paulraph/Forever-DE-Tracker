@@ -403,7 +403,7 @@ local function testTierCheckboxes()
     view.filters.header.OnClick()
     view.limits.header.OnClick()
     assert(view.height == expandedHeight)
-    assert(view.foundSound.caption == "Found: Whisper" and view.boughtSound.caption == "Bought: Quest complete")
+    assert(view.foundSound.caption == "Found: Whisper" and view.boughtSound.caption == "Bought: Quest complete" and view.missedSound.caption == "Missed: Abandon quest")
     assert(#checks == 6)
     for _, check in ipairs(checks) do
         assert(check.checked and check.checkedTexture and check.width == 22 and check.height == 22)
@@ -517,30 +517,31 @@ local function testAlertSound()
     -- Changing the sound previews it, uses the fallback ID and is saved.
     native:nextSound("alertSound")
     assert(#played == 2 and played[2][1] == 8960 and addon.model.initialize(db).alertSound == "ready")
-    for _ = 1, 4 do native:nextSound("alertSound") end
-    assert(db.alertSound == "off" and #played == 5)
+    for _ = 1, 5 do native:nextSound("alertSound") end
+    assert(db.alertSound == "off" and #played == 6)
     results()
-    assert(#played == 5)
+    assert(#played == 6)
     native:nextSound("alertSound")
-    assert(db.alertSound == "whisper" and #played == 6)
+    assert(db.alertSound == "whisper" and #played == 7)
     -- A purchase plays its own sound, once, and only when the game confirms it.
     local session = native.session
     assert(db.buySound == "quest" and addon.model.initialize({buySound = "gone"}).buySound == "quest" and session:start(50))
     assert(session:reserve({id = 71, key = key, name = "Belt", group = "Armor", level = 46, cost = 1, revenue = 2}))
     native:confirm(99)
-    assert(#played == 6)
+    assert(#played == 7)
     native:confirm(71)
     native:confirm(71)
-    assert(#played == 7 and played[7][1] == 878)
+    assert(#played == 8 and played[8][1] == 878)
     native:nextSound("buySound")
-    assert(db.buySound == "off" and db.alertSound == "whisper" and #played == 7)
+    native:nextSound("buySound")
+    assert(db.buySound == "off" and db.alertSound == "whisper" and #played == 9)
     session:reserve({id = 72, key = key, name = "Belt", group = "Armor", level = 46, cost = 1, revenue = 2})
     native:confirm(72)
-    assert(#played == 7 and #session:current().purchases == 2)
+    assert(#played == 9 and #session:current().purchases == 2)
     -- No sound when the listing cannot be bought because a price refresh can no longer wait.
     native.refreshAt = GetTime() - addon.config.refreshGrace
     results()
-    assert(#played == 7)
+    assert(#played == 9)
     -- A failing sound must not break the search.
     PlaySound = function() error("sound") end
     native.refreshAt = GetTime() + 100

@@ -78,7 +78,7 @@ function View:render()
         local profit = current.revenue - current.spent
         local roi = current.spent > 0 and profit / current.spent * 100 or 0
         local now = self.sniper.materials:worth(current.purchases)
-        self.summary:SetText(string.format("%s · %d confirmed items\nSpent: %s / %s\nExpected return: %s\nExpected profit: %s (%.1f%% ROI)\nProfit at last scanned prices: %s\nOpportunities found: %s (%d)\nRemaining: %s", current.ended and "Ended" or "Active", #current.purchases, money(current.spent), money(current.budget), money(current.revenue), money(profit), roi, now and money(now - current.spent) or "scan all prices first", money(current.reportedProfit or 0), current.reported or 0, money(math.max(0, current.budget - current.spent - self.session:reserved(current)))))
+        self.summary:SetText(string.format("%s · %d confirmed items · %d missed\nSpent: %s / %s\nExpected return: %s\nExpected profit: %s (%.1f%% ROI)\nProfit at last scanned prices: %s\nOpportunities found: %s (%d)\nRemaining: %s", current.ended and "Ended" or "Active", #current.purchases, #(current.failed or {}), money(current.spent), money(current.budget), money(current.revenue), money(profit), roi, now and money(now - current.spent) or "scan all prices first", money(current.reportedProfit or 0), current.reported or 0, money(math.max(0, current.budget - current.spent - self.session:reserved(current)))))
         self.heading:SetText(string.format("%d/%d · %s · %s", self.index, #sessions, date("%d %b %H:%M", current.started), count > 0 and "REVIEW" or "PURCHASES"))
     end
     local entries = current and (count > 0 and current.pending or current.purchases) or {}

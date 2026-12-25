@@ -70,7 +70,7 @@ Generated targets are disabled by default, including after synchronization. Fore
 1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/Forever-DE-Tracker/releases).
 2. Extract the `ForeverPaulraphDE` folder into your game's `Interface/AddOns` directory.
 3. Restart WoW or type `/reload`.
-4. Open the Auction House, type `/prde`. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start** to search, and scroll or click **Buy** when an item is found. Click **Found** or **Bought** to change or turn off the sound played when an item is ready to buy and when a purchase is confirmed.
+4. Open the Auction House, type `/prde`. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start** to search, and scroll or click **Buy** when an item is found. Click **Found**, **Bought** or **Missed** to change or turn off the sound played when an item is ready to buy, when a purchase is confirmed and when it fails, usually because someone else was faster. A failed purchase returns its budget after a few seconds.
 
 Under **Minimum profit**, set the share of the materials' value (after the Auction House fee) that you want to keep; the global percentage starts at 7%. Each tier can follow it (**Global**), use its own percentage (**%**) or use its own silver amount (**Silver**). Both values are always shown: the one in use can be edited, the other is locked and shows what it comes to at the last scanned prices. Your own values are kept when you switch. The bar shows how much of the value is your profit (gold) and how much you may pay (green). These settings are saved per character. Use the zoom controls to adjust the window size.
 

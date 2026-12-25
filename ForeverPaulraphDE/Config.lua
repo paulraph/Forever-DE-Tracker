@@ -30,6 +30,10 @@ addon.config = {
     watchSaved = 300,
     -- A price refresh waits up to this many seconds for an item on offer or queued. Prices stay within model.maxAge().
     refreshGrace = 15,
+    -- The game answers a purchase within about a second. An error is matched to one sent this recently.
+    purchaseWindow = 10,
+    -- A failed purchase keeps its budget this long, in case the error belonged to another one.
+    failedHold = 3,
     -- Sell or hold: days of daily averages to keep and to compare with, and days needed before advising.
     priceDaysKept = 30,
     priceDaysUsed = 14,
@@ -48,10 +52,11 @@ addon.config = {
         { key = "raid", name = "Raid warning", kit = "RAID_WARNING", id = 8959 },
         { key = "coins", name = "Coins", kit = "LOOT_WINDOW_COIN_SOUND", id = 120 },
         { key = "quest", name = "Quest complete", kit = "IG_QUEST_LIST_COMPLETE", id = 878 },
+        { key = "abandon", name = "Abandon quest", kit = "IG_QUEST_LOG_ABANDON_QUEST", id = 846 },
         { key = "off", name = "Off" },
     },
-    -- Default sound per saved setting: an item is ready to buy, and a purchase was confirmed.
-    soundDefaults = { alertSound = "whisper", buySound = "quest" },
+    -- Default sound per saved setting: an item is ready to buy, a purchase was confirmed, a purchase failed.
+    soundDefaults = { alertSound = "whisper", buySound = "quest", missSound = "abandon" },
     reagents = {
         { id = 11176, name = "Dream Dust" },
         { id = 16204, name = "Illusion Dust" },

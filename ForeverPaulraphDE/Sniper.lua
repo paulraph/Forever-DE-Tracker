@@ -36,7 +36,7 @@ function Sniper.new(scanner, session)
     local materials = addon.Materials.new(scanner.db)
     scanner.onPrice = function(id, price) materials:record(id, price) end
     session.onPurchase = function(entry) watch:purchase(entry) end
-    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, checked = {}, queued = {}, deadEnds = {}, status = "Press Start to begin a buying session", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
+    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start to begin a buying session", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
 end
 
 -- result says what happened to the item on offer, for the session log.
@@ -101,6 +101,7 @@ function Sniper:stop(message)
     if self.running then self.session:finish() end
     self:clearCandidate("stopped")
     if self.running then self.log:stop(message or "Stopped") end
+    self:releaseFailures(true)
     self.running, self.request = false, nil
     self.keys, self.index, self.moreBrowse = {}, 1, false
     self.nextAt = math.max(self.nextAt, GetTime() + config.sniperQueryInterval)
@@ -323,6 +324,7 @@ function Sniper:tick()
         self:stop("Another scanner active")
         return
     end
+    self:releaseFailures()
     if self.session:remaining() <= 0 then
         local pending = #self.session:current().pending
         self:stop(pending > 0 and "Budget reserved — review purchases in Session" or "Budget exhausted")
@@ -600,12 +602,65 @@ function Sniper:buy()
     self.candidate = nil
     self.checked[keyIdentity(target.key)] = nil
     self.log:result(target.id, "submitted")
+    table.insert(self.submitted, {id = fresh.id, key = fresh.key, cost = fresh.cost, tier = fresh.group .. fresh.band, at = GetTime()})
     local ok, err = pcall(C_AuctionHouse.PlaceBid, fresh.id, fresh.cost)
     self.nextAt = math.max(self.nextAt, GetTime() + (self.listings and config.nextListingDelay or config.sniperQueryInterval))
     self.status = ok and "Purchase submitted — continuing search" or "Purchase uncertain — review after session"
 end
 
+-- Marks the oldest unanswered purchase as failed. The game does not say which one an error is about,
+-- but answers them in order.
+function Sniper:failOldest(retry)
+    local now = GetTime()
+    for _, sent in ipairs(self.submitted) do
+        if not sent.failedAt and now - sent.at <= config.purchaseWindow then
+            sent.failedAt, sent.retry = now, retry
+            self.log:result(sent.id, "missed")
+            return sent
+        end
+    end
+end
+
+-- AUCTION_HOUSE_SHOW_ERROR: usually someone else bought the item first.
+function Sniper:purchaseError(code)
+    if addon.foreverForge.busy() then return end
+    local sent = self:failOldest(code == (Enum and Enum.AuctionHouseError and Enum.AuctionHouseError.IsBusy or 7))
+    if not sent then return end
+    self.log:count("purchaseError" .. tostring(code))
+    self:playSound("missSound")
+    if not self.running then self:releaseFailures(true); return end
+    -- The item's other loaded listings may be gone too, so search it again.
+    local shown = self.candidate or self.listings and self.listings[1]
+    if shown and sameKey(shown.key, sent.key) then self:clearCandidate("searched again") end
+    self.checked[keyIdentity(sent.key)] = nil
+    self:prioritize(sent.key, sent.cost, sent.tier)
+    self.status = "Not bought — someone else was faster"
+end
+
+-- Frees the budget of failed purchases, shortly after the error unless now is true.
+function Sniper:releaseFailures(now)
+    for i = #self.submitted, 1, -1 do
+        local sent = self.submitted[i]
+        if sent.failedAt and (now or GetTime() - sent.failedAt >= config.failedHold) then
+            self.session:release(sent.id, sent.retry)
+            table.remove(self.submitted, i)
+        elseif not sent.failedAt and GetTime() - sent.at > config.purchaseWindow then
+            -- No answer at all: it stays unconfirmed until reviewed.
+            self.log:count("purchasesUnanswered")
+            table.remove(self.submitted, i)
+        end
+    end
+end
+
 function Sniper:confirm(id)
+    for i, sent in ipairs(self.submitted) do
+        if sent.id == id then
+            table.remove(self.submitted, i)
+            -- The error was about a later purchase after all.
+            if sent.failedAt then self:failOldest(sent.retry) end
+            break
+        end
+    end
     if self.session:confirm(id) then
         self.log:result(id, "bought")
         self:playSound("buySound")

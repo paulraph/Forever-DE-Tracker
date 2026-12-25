@@ -14,6 +14,7 @@ local eventNames = {
     "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
     "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
     "AUCTION_HOUSE_PURCHASE_COMPLETED",
+    "AUCTION_HOUSE_SHOW_ERROR",
 }
 
 for _, event in ipairs(eventNames) do events:RegisterEvent(event) end
@@ -64,6 +65,8 @@ events:SetScript("OnEvent", function(_, event, argument)
         ui.frame:Hide()
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         sniper:confirm(argument)
+    elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
+        sniper:purchaseError(argument)
     else
         local kind = event:find("COMMODITY", 1, true) and "commodity" or "item"
         if not addon.foreverForge.busy() then

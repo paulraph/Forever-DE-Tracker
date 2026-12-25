@@ -31,6 +31,7 @@ local function setup(saved)
         PlaceBid = function() bids = bids + 1 end,
     }
     local db = addon.model.initialize(saved or {})
+    for _, formula in ipairs(config.formulas) do db.profitMode[formula.group .. formula.level] = "silver" end
     for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 10000, at = time()} end
     local market = addon.Scanner.new(db)
     market:setAuctionOpen(true)
@@ -407,19 +408,21 @@ local function testBreakEven()
     end
     -- No setting or price level allows paying more than the materials return after the AH cut.
     for _, minimum in ipairs({0, 1, 45, 9999}) do
-        for _, floor in ipairs({0, 7, 50}) do
+        for _, percent in ipairs({false, 0, 7, 50}) do
             for _, copper in ipairs({1, 37, 1999, 30303, 999999}) do
-                for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level] = minimum end
-                db.profitFloor = floor
+                for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level], db.profitMode[formula.group .. formula.level] = minimum, percent and "global" or "silver" end
+                db.profitPercent = percent or 7
                 prices(copper)
-                for _, limit in pairs((sniper:limits())) do assert(limit.cap <= limit.revenue and limit.revenue - limit.cap >= minimum * 100 - 1) end
+                for _, limit in pairs((sniper:limits())) do 
+                    local kept = percent and limit.revenue * percent / 100 or minimum * 100
+                    assert(limit.cap <= limit.revenue and limit.revenue - limit.cap >= kept - 1)
+                end
             end
         end
     end
     assert(not addon.model.setMinProfit(db, config.formulas[1], "-1"))
     -- With a zero minimum, a price drop lowers the limit at once and blocks an item already on offer.
-    for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level] = 0 end
-    db.profitFloor = 0
+    for _, formula in ipairs(config.formulas) do db.minProfit[formula.group .. formula.level], db.profitMode[formula.group .. formula.level] = 0, "silver" end
     prices(10000)
     sniper:start()
     local before = sniper:limits()["Weapons51–55"].cap

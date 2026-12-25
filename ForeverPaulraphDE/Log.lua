@@ -20,7 +20,7 @@ end
 function Log:start()
     local db = self.db
     self.current = {
-        version = 2, started = time(), minProfit = copy(db.minProfit), profitFloor = db.profitFloor,
+        version = 3, started = time(), profitPercent = db.profitPercent, profitMode = copy(db.profitMode), tierPercent = copy(db.tierPercent), minProfit = copy(db.minProfit),
         tiersEnabled = copy(db.sniperTiers), refreshMinutes = db.refreshMinutes, budget = db.sessionBudget,
         counts = {}, queries = {}, tiers = {}, offers = {}, samples = {},
     }

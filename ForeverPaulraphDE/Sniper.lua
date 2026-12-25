@@ -58,7 +58,7 @@ end
 function Sniper:offer(entry)
     self.candidate = entry
     if self:canBuy() then
-        self:playAlert()
+        self:playSound("alertSound")
         self.log:offer(entry)
         self.session:report(entry)
     end
@@ -111,15 +111,15 @@ function Sniper:tierEnabled(group, band)
     return self.scanner.db.sniperTiers[group .. band] ~= false
 end
 
-function Sniper:playAlert()
-    local sound = model.alertSound(self.scanner.db)
+function Sniper:playSound(setting)
+    local sound = model.sound(self.scanner.db, setting)
     if sound.id and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT[sound.kit] or sound.id, "Master") end
 end
 
-function Sniper:nextAlertSound()
-    local _, index = model.alertSound(self.scanner.db)
-    self.scanner.db.alertSound = config.alertSounds[index % #config.alertSounds + 1].key
-    self:playAlert()
+function Sniper:nextSound(setting)
+    local _, index = model.sound(self.scanner.db, setting)
+    self.scanner.db[setting] = config.alertSounds[index % #config.alertSounds + 1].key
+    self:playSound(setting)
 end
 
 function Sniper:hasEnabledTier()
@@ -608,6 +608,7 @@ end
 function Sniper:confirm(id)
     if self.session:confirm(id) then
         self.log:result(id, "bought")
+        self:playSound("buySound")
         self.status = "Purchase confirmed"
         self.nextAt = math.max(self.nextAt, GetTime() + config.sniperQueryInterval)
     end

@@ -32,6 +32,8 @@ function methods:Hide()
     self.shown = false
     if self.scripts.OnHide then self.scripts.OnHide(self) end
 end
+function methods:SetEnabled(value) self.enabled = value end
+function methods:SetSize(width) self.width = width end
 function methods:HasFocus() return self.focused == true end
 function methods:ClearFocus()
     if not self.focused then return end
@@ -39,6 +41,10 @@ function methods:ClearFocus()
     self.scripts.OnEditFocusLost(self)
 end
 CreateFrame = widget
+local formulas = addon.config.formulas
+local function allSilver(target)
+    for _, formula in ipairs(formulas) do target.profitMode[formula.group .. formula.level] = "silver" end
+end
 
 local function open(saved)
     local db = addon.model.initialize(saved)
@@ -51,42 +57,88 @@ local function edit(input, value)
     input.focused, input.value = true, value
 end
 
+-- Every tier starts on the global percentage: both of its boxes are shown but locked.
 local ui, db, sniper = open(nil)
-assert(#ui.fields == 7)
+assert(#ui.fields == 13 and ui.fields[13]:GetText() == "7")
+local tier = ui.tiers[1]
+local global, percent, silver = ui.fields[13], tier.percent, tier.silver
+assert(percent:GetText() == "7" and silver:GetText() == "" and percent:isLocked() and silver:isLocked() and not tier.profitBar:IsShown())
+for _, reagent in ipairs(addon.config.reagents) do db.prices[reagent.id] = {price = 10000, at = time()} end
+ui:render()
+local net = addon.model.net(formulas[1], db)
+local function amount(share) return tostring(math.floor(net * share / 10000 + 0.5)) end
+assert(silver:GetText() == amount(7) and silver.enabled == false and percent.enabled == false)
+assert(tier.profitBar:IsShown() and math.abs(tier.profitBar.width - 42 * 0.07) < 0.001)
+silver.scripts.OnMouseWheel(silver, 1)
+percent.scripts.OnMouseWheel(percent, 1)
+silver:commit("99")
+assert(db.minProfit["Armor46–50"] == 8 and db.profitPercent == 7 and not db.tierPercent["Armor46–50"])
+-- Both boxes follow the global percentage.
+global.scripts.OnMouseWheel(global, 1)
+ui:render()
+assert(db.profitPercent == 8 and percent:GetText() == "8" and silver:GetText() == amount(8))
+-- An own percentage starts at the global one, unlocks only its box and drops an opportunity found under the old limit.
+sniper.candidate = {}
+tier.buttons.percent.scripts.OnClick()
+assert(not sniper.candidate and percent.enabled == true and silver.enabled == false and percent:GetText() == "8")
+assert(ui.tiers[2].percent:isLocked() and ui.tiers[2].silver:isLocked())
+percent.scripts.OnMouseWheel(percent, 1)
+global.scripts.OnMouseWheel(global, -1)
+ui:render()
+assert(percent:GetText() == "9" and silver:GetText() == amount(9) and ui.tiers[2].percent:GetText() == "7")
+-- Silver shows the percentage it comes to.
+tier.buttons.silver.scripts.OnClick()
+assert(silver.enabled == true and percent.enabled == false and silver:GetText() == "8")
+-- A value still being typed is kept when switching away, and returns later.
+edit(silver, "31")
+tier.buttons.global.scripts.OnClick()
+assert(silver:isLocked() and silver:GetText() == amount(7) and db.minProfit["Armor46–50"] == 31)
+tier.buttons.percent.scripts.OnClick()
+assert(percent:GetText() == "9")
+tier.buttons.silver.scripts.OnClick()
+assert(silver:GetText() == "31" and percent:GetText() == string.format("%d", math.floor(310000 / net + 0.5)))
+-- Everything is saved.
+local reopened, saved = open(db)
+assert(saved.profitPercent == 7 and saved.tierPercent["Armor46–50"] == 9 and reopened.tiers[1].silver:GetText() == "31")
+assert(not reopened.tiers[1].silver:isLocked() and reopened.tiers[1].percent:isLocked() and reopened.tiers[2].silver:isLocked())
+
+ui, db, sniper = open({profitPercent = 0})
+allSilver(db)
+ui:render()
 for index, formula in ipairs(addon.config.formulas) do
-    assert(ui.fields[index]:GetText() == tostring(formula.minProfit))
+    assert(ui.tiers[index].silver:GetText() == tostring(formula.minProfit))
 end
 -- Enter saves and drops an opportunity found under the old minimum.
 sniper.candidate = {}
-edit(ui.fields[1], "21")
-ui.fields[1].scripts.OnEnterPressed(ui.fields[1])
+edit(ui.tiers[1].silver, "21")
+ui.tiers[1].silver.scripts.OnEnterPressed(ui.tiers[1].silver)
 assert(db.minProfit["Armor46–50"] == 21 and not sniper.candidate)
 -- Closing the window and logging out save a value still being typed.
-edit(ui.fields[6], "77")
+edit(ui.tiers[6].silver, "77")
 ui.frame:Hide()
-edit(ui.fields[7], "4")
+edit(ui.fields[13], "4")
 ui:commitFields()
 -- Mouse wheel changes by one silver; Escape cancels; rendering keeps text being typed.
-ui.fields[2].scripts.OnMouseWheel(ui.fields[2], 1)
-edit(ui.fields[3], "99")
+ui.tiers[2].silver.scripts.OnMouseWheel(ui.tiers[2].silver, 1)
+edit(ui.tiers[3].silver, "99")
 ui.frame:Show()
 ui:render()
-assert(ui.fields[3]:GetText() == "99")
-ui.fields[3].scripts.OnEscapePressed(ui.fields[3])
+assert(ui.tiers[3].silver:GetText() == "99")
+ui.tiers[3].silver.scripts.OnEscapePressed(ui.tiers[3].silver)
 -- While the Sniper runs, scrolling buys, so it must not change the setting under the cursor.
 sniper.running = true
-ui.fields[5].scripts.OnMouseWheel(ui.fields[5], -1)
+ui.tiers[5].silver.scripts.OnMouseWheel(ui.tiers[5].silver, -1)
 sniper.running = false
 -- An empty field restores the saved value.
-edit(ui.fields[4], "")
-ui.fields[4]:ClearFocus()
-assert(ui.fields[4]:GetText() == "12")
+edit(ui.tiers[4].silver, "")
+ui.tiers[4].silver:ClearFocus()
+assert(ui.tiers[4].silver:GetText() == "12")
 
 local again, reloaded = open(db)
-for index, value in ipairs({21, 16, 25, 12, 30, 77, 4}) do
-    assert(again.fields[index]:GetText() == tostring(value))
+for index, value in ipairs({21, 16, 25, 12, 30, 77}) do
+    assert(again.tiers[index].silver:GetText() == tostring(value))
 end
-assert(reloaded.minProfit["Weapons56–60"] == 77 and reloaded.profitFloor == 4)
+assert(reloaded.minProfit["Weapons56–60"] == 77 and reloaded.profitPercent == 4)
 
 -- Market rows show each tier's own cap or "No profit".
 for _, reagent in ipairs(addon.config.reagents) do reloaded.prices[reagent.id] = {price = 10000, at = time()} end
@@ -94,7 +146,7 @@ reloaded.minProfit["Armor46–50"] = 9999
 rendered = 0
 again:render()
 assert(rendered == 1) -- the visible right-hand pane renders together with the market
-assert(again.values[1]:GetText() == "No profit")
+assert(again.values[1]:GetText() == "No profit" and again.tiers[1].profitBar.width == 42 and again.tiers[1].percent:GetText() ~= "")
 -- Hovering a minimum profit shows what the cheapest listing would earn.
 assert(again:floorText(addon.config.formulas[4]):find("Run the Sniper", 1, true))
 again.sniper.log:price("Weapons46–50", 20000, 1)
@@ -102,4 +154,4 @@ assert(again:floorText(addon.config.formulas[4]):find("would earn 0g 23s", 1, tr
 local cap = addon.model.threshold(addon.config.formulas[4], reloaded, {}, time())
 assert(math.abs(cap - ((1.5 + .8 + .05) * 9500 - 1200)) < 0.001)
 assert(again.values[4]:GetText() == addon.model.money(cap))
-print("PASS: seven profit fields save on Enter, close, logout and wheel, and reload")
+print("PASS: global, own % and own silver minimum profit per tier: locking, switching, display, saving and reloading")

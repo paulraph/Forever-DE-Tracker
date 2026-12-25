@@ -3,7 +3,9 @@ local _, addon = ...
 addon.config = {
     auctionFee = 0.05,
     maxMinProfit = 9999,
-    maxProfitFloor = 50,
+    maxProfitPercent = 50,
+    -- Default minimum profit, as a share of revenue after the AH cut, for tiers without their own percentage or silver amount.
+    profitPercent = 7,
     maxAge = 90,
     queryInterval = 3,
     queryTimeout = 15,
@@ -39,14 +41,17 @@ addon.config = {
     -- A price that dropped by more than this two days running is falling: selling beats waiting.
     adviceFalling = 0.03,
     recentDays = 7,
-    -- The first sound is the default. id is used when the client lacks the named SOUNDKIT entry.
+    -- id is used when the client lacks the named SOUNDKIT entry.
     alertSounds = {
         { key = "whisper", name = "Whisper", kit = "TELL_MESSAGE", id = 3081 },
         { key = "ready", name = "Ready check", kit = "READY_CHECK", id = 8960 },
         { key = "raid", name = "Raid warning", kit = "RAID_WARNING", id = 8959 },
         { key = "coins", name = "Coins", kit = "LOOT_WINDOW_COIN_SOUND", id = 120 },
+        { key = "quest", name = "Quest complete", kit = "IG_QUEST_LIST_COMPLETE", id = 878 },
         { key = "off", name = "Off" },
     },
+    -- Default sound per saved setting: an item is ready to buy, and a purchase was confirmed.
+    soundDefaults = { alertSound = "whisper", buySound = "quest" },
     reagents = {
         { id = 11176, name = "Dream Dust" },
         { id = 16204, name = "Illusion Dust" },
@@ -56,7 +61,7 @@ addon.config = {
         { id = 14344, name = "Large Brilliant Shard" },
     },
     -- Greater Eternal Essence drops 2-3 at required level 56-60, but 1-2 at 51-55. See docs/design/pricing.md.
-    -- minProfit: default minimum profit in silver, after the AH cut. Yields include the Arcane Salvager bonus.
+    -- minProfit: first silver amount for a tier set to Silver, after the AH cut. Yields include the Arcane Salvager bonus.
     formulas = {
         { group = "Armor", level = "46–50", minProfit = 8, yields = { [11176] = 3, [16203] = 0.23 * 2 * 0.33, [14343] = 0.02 } },
         { group = "Armor", level = "51–55", minProfit = 15, yields = { [16204] = 1.5, [16203] = 0.4, [14344] = 0.05 } },

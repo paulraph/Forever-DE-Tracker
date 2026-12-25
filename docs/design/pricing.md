@@ -9,12 +9,14 @@ How the addon decides the most you should pay for an item to disenchant. The cod
 ```
 gross  = sum of (expected quantity × reagent unit price)
 net    = gross × (1 − 0.05)          AH cut on selling the reagents
-profit = max(tier minimum in silver × 100, net × floor / 100)
+profit = net × global percentage / 100   tier on Global
+         net × tier percentage / 100     tier on %
+         tier amount in silver × 100     tier on Silver
 cap    = net − profit                maximum buyout
 ```
 
 - The cut applies to the sale of the reagents. The buyer pays no cut on the equipment, so nothing is deducted from the buyout.
-- The tier minimum (`db.minProfit[group .. level]`) is silver kept on average, after the cut. The floor (`db.profitFloor`, 0–50, default 0) is a share of net revenue, not a return on cost.
+- `db.profitMode[group .. level]` picks one of the three. Percentages (`db.profitPercent`, `db.tierPercent`, 0–50, default 7) are a share of net revenue, not a return on cost. The amount kept is an average, after the cut.
 - If the cap falls below 1 copper, the state is `unprofitable` and there is no cap. The Sniper ignores that tier and the ForeverForge export creates no target for it (and removes its previous managed one).
 - The reagent price is the lowest unit buyout seen in the scan, regardless of how many units are listed at it.
 - `model.threshold()` also returns net revenue, which the Sniper records as the expected return.
@@ -87,11 +89,11 @@ At the sample prices in `tests/run.lua` (Dream Dust 29s, Illusion Dust 18s, Less
 - Reagent prices dropping, or being undercut, before the materials sell.
 - Auction deposits lost on unsold listings.
 
-## Why silver per tier
+## Percentage or silver
 
-Before this, one percentage buffer applied to every tier. As the sample table shows, it asked too little of the cheap tiers or too much of the expensive ones.
+One percentage follows reagent prices without upkeep, but as the sample table shows, it asks little silver of the cheap tiers and a lot of the expensive ones. That is why each tier can have its own percentage or amount. They are never combined: an earlier version applied the higher of both, which was hard to follow.
 
-Defaults are in `Config.lua` (`minProfit`): about 7–10% of net revenue at real prices. That leaves room for reagent prices to fall before the materials sell: recorded purchases show the armor 51–55 materials moving between 153s and 174s within a few days. About 3% (4 / 5 / 8 and 6 / 14 / 20) is the bare minimum; it finds more items, but a 3% price drop removes the profit. `model.initialize()` replaces earlier defaults that were never edited (`db.minProfitVersion`).
+The first silver amounts are in `Config.lua` (`minProfit`): about 7–10% of net revenue at real prices. That leaves room for reagent prices to fall before the materials sell: recorded purchases show the armor 51–55 materials moving between 153s and 174s within a few days. About 3% (4 / 5 / 8 and 6 / 14 / 20) is the bare minimum; it finds more items, but a 3% price drop removes the profit. `model.initialize()` replaces earlier defaults that were never edited (`db.minProfitVersion`).
 
 A full Auction House scan on 25 December 2026, compared with reagent prices an hour later (silver):
 
@@ -106,4 +108,4 @@ A full Auction House scan on 25 December 2026, compared with reagent prices an h
 
 Listings sit close to break-even in most tiers, so a high minimum finds nothing except new, underpriced listings. No setting makes a tier profitable while its cheapest listing costs more than its net revenue.
 
-A flat minimum becomes a thinner margin as reagent prices rise; the floor exists to cover that. The old `db.buffer` value is discarded on load, not converted, because carrying it over as a floor would bring the original problem back.
+A flat amount becomes a thinner margin as reagent prices rise; the percentage does not. The old `db.buffer` value is discarded on load. A `db.profitFloor` above 0 from an unreleased version becomes the percentage.

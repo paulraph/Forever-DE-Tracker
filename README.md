@@ -27,7 +27,7 @@ No spreadsheets. No manual calculations. No external software.
 | --- | --- |
 | Live reagent prices while scanning | Separate armor and weapon thresholds |
 | Lowest observed unit buyout | Required levels 46–50, 51–55 and 56–60 |
-| Animated loading and scan progress | Minimum profit in silver per tier, plus an optional percentage floor |
+| Animated loading and scan progress | Global minimum profit, or an own percentage or silver amount per tier |
 | Individual retries for failed queries | 5% Auction House fee included |
 | Price age and stale-data warnings | Automatic recalculation |
 
@@ -70,9 +70,9 @@ Generated targets are disabled by default, including after synchronization. Fore
 1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/Forever-DE-Tracker/releases).
 2. Extract the `ForeverPaulraphDE` folder into your game's `Interface/AddOns` directory.
 3. Restart WoW or type `/reload`.
-4. Open the Auction House, type `/prde`. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start** to search, and scroll or click **Buy** when an item is found. Click **Alert sound** to change or turn off the sound played when an item is ready to buy.
+4. Open the Auction House, type `/prde`. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start** to search, and scroll or click **Buy** when an item is found. Click **Found** or **Bought** to change or turn off the sound played when an item is ready to buy and when a purchase is confirmed.
 
-Next to each tier, enter the minimum profit you want per item in silver. **Floor** optionally also requires a percentage of revenue; the higher of the two applies. These settings are saved per character. Use the zoom controls to adjust the window size.
+Under **Minimum profit**, set the share of the materials' value (after the Auction House fee) that you want to keep; the global percentage starts at 7%. Each tier can follow it (**Global**), use its own percentage (**%**) or use its own silver amount (**Silver**). Both values are always shown: the one in use can be edited, the other is locked and shows what it comes to at the last scanned prices. Your own values are kept when you switch. The bar shows how much of the value is your profit (gold) and how much you may pay (green). These settings are saved per character. Use the zoom controls to adjust the window size.
 
 The **High prio** tab lists items worth watching: those you have bought at least twice (gold names, remembered between sessions) and those seen this session within 15% of their maximum buyout. While sniping, they are checked about every 15 seconds. The Sniper and Session tabs show the total profit of the items found and bought in a session.
 

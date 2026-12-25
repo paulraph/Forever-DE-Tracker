@@ -20,11 +20,14 @@ function model.band(level)
     return level <= 50 and "46–50" or level <= 55 and "51–55" or "56–60"
 end
 
-function model.alertSound(db)
+-- The chosen sound for a setting in config.soundDefaults, and its position in the list.
+function model.sound(db, setting)
+    local default, position
     for index, sound in ipairs(config.alertSounds) do
-        if sound.key == db.alertSound then return sound, index end
+        if sound.key == db[setting] then return sound, index end
+        if sound.key == config.soundDefaults[setting] then default, position = sound, index end
     end
-    return config.alertSounds[1], 1
+    return default, position
 end
 
 -- Earlier default minimum profits, by db.minProfitVersion. Values still equal to them were never edited.
@@ -36,18 +39,29 @@ local oldMinProfit = {
 function model.initialize(saved)
     local db = type(saved) == "table" and saved or {}
     db.prices = type(db.prices) == "table" and db.prices or {}
-    db.buffer = nil -- replaced by minProfit and profitFloor
-    db.profitFloor = model.parseWhole(db.profitFloor, config.maxProfitFloor) or 0
+    db.buffer = nil -- replaced by profitPercent and minProfit
+    local floor = model.parseWhole(db.profitFloor, config.maxProfitPercent)
+    db.profitPercent = model.parseWhole(db.profitPercent, config.maxProfitPercent) or floor and floor > 0 and floor or config.profitPercent
+    db.profitFloor = nil -- replaced by profitPercent
+    -- How each tier sets its minimum profit: "global" (profitPercent), "percent" (tierPercent) or "silver" (minProfit).
+    db.profitMode = type(db.profitMode) == "table" and db.profitMode or {}
+    db.tierPercent = type(db.tierPercent) == "table" and db.tierPercent or {}
+    local manual = type(db.manualProfit) == "table" and db.manualProfit or {}
+    db.manualProfit = nil -- replaced by profitMode
     db.minProfit = type(db.minProfit) == "table" and db.minProfit or {}
     db.scale = model.clamp(tonumber(db.scale) or 1, 0.65, 1.5)
     db.sessionBudget = math.floor(model.clamp(tonumber(db.sessionBudget) or 50, 1, 10000))
     db.refreshMinutes = math.floor(model.clamp(tonumber(db.refreshMinutes) or 2, 1, 30))
-    db.alertSound = model.alertSound(db).key
+    for setting in pairs(config.soundDefaults) do db[setting] = model.sound(db, setting).key end
     db.sniperTiers = type(db.sniperTiers) == "table" and db.sniperTiers or {}
     local old = oldMinProfit[db.minProfitVersion or db.minProfitChecked and 1 or 0]
     for _, formula in ipairs(config.formulas) do
         local key = formula.group .. formula.level
         db.sniperTiers[key] = db.sniperTiers[key] ~= false
+        local mode = db.profitMode[key]
+        if mode ~= "percent" and mode ~= "silver" then db.profitMode[key] = mode == nil and manual[key] == true and "silver" or "global" end
+        db.tierPercent[key] = model.parseWhole(db.tierPercent[key], config.maxProfitPercent)
+        if not db.tierPercent[key] and mode == "percent" then db.tierPercent[key] = db.profitPercent end
         if old and db.minProfit[key] == old[key] then db.minProfit[key] = nil end
         db.minProfit[key] = model.parseWhole(db.minProfit[key], config.maxMinProfit) or formula.minProfit
     end
@@ -63,11 +77,42 @@ function model.setMinProfit(db, formula, value)
     return true
 end
 
-function model.setProfitFloor(db, value)
-    local percent = model.parseWhole(value, config.maxProfitFloor)
-    if not percent or percent == db.profitFloor then return false end
-    db.profitFloor = percent
+function model.setProfitPercent(db, value)
+    local percent = model.parseWhole(value, config.maxProfitPercent)
+    if not percent or percent == db.profitPercent then return false end
+    db.profitPercent = percent
     return true
+end
+
+function model.profitMode(db, formula)
+    return db.profitMode[formula.group .. formula.level]
+end
+
+-- Changes how a tier sets its minimum. Its own percentage and silver amount are kept for later;
+-- the percentage starts at the global one.
+function model.setProfitMode(db, formula, mode)
+    local key = formula.group .. formula.level
+    if db.profitMode[key] == mode then return false end
+    db.profitMode[key] = mode
+    if mode == "percent" then db.tierPercent[key] = db.tierPercent[key] or db.profitPercent end
+    return true
+end
+
+function model.setTierPercent(db, formula, value)
+    local key = formula.group .. formula.level
+    local percent = model.parseWhole(value, config.maxProfitPercent)
+    if not percent or percent == db.tierPercent[key] then return false end
+    db.tierPercent[key] = percent
+    return true
+end
+
+-- The minimum profit in copper for a tier whose items return net copper after the AH cut.
+-- Without net, only a silver amount is known.
+function model.minimum(formula, db, net)
+    local key = formula.group .. formula.level
+    local mode = db.profitMode[key]
+    if mode == "silver" then return db.minProfit[key] * 100 end
+    return net and net * (mode == "percent" and db.tierPercent[key] or db.profitPercent) / 100
 end
 
 function model.money(value)
@@ -127,8 +172,7 @@ function model.threshold(formula, db, phases, now)
         return nil, "missing"
     end
     local net = total * (1 - config.auctionFee)
-    local profit = math.max(db.minProfit[formula.group .. formula.level] * 100, net * db.profitFloor / 100)
-    local cap = net - profit
+    local cap = net - model.minimum(formula, db, net)
     if cap < 1 then
         return nil, partial and "partial" or "unprofitable", net
     end

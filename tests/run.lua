@@ -8,7 +8,10 @@ function time() return 1000 + clock end
 local model = addon.model
 local db = model.initialize({scale = 1})
 local function setMinimums(target, silver)
-    for _, formula in ipairs(addon.config.formulas) do target.minProfit[formula.group .. formula.level] = silver end
+    for _, formula in ipairs(addon.config.formulas) do
+        target.minProfit[formula.group .. formula.level] = silver
+        target.profitMode[formula.group .. formula.level] = "silver"
+    end
 end
 setMinimums(db, 0)
 local prices = {2900, 1800, 14000, 41400, 14400, 27100}
@@ -26,19 +29,26 @@ local expected = {
 for index, formula in ipairs(addon.config.formulas) do
     local value = model.threshold(formula, db, {}, time())
     assert(math.abs(value - expected[index]) < 0.00001)
-    db.profitFloor = 20
+    model.setProfitMode(db, formula, "global")
+    db.profitPercent = 20
     local cap, state, net = model.threshold(formula, db, {}, time())
     assert(math.abs(cap - expected[index]*.8) < 0.00001 and state == "ready" and math.abs(net - expected[index]) < 0.00001)
-    db.profitFloor = 0
+    model.setProfitMode(db, formula, "silver")
     -- Only this tier's minimum applies, in silver, after the AH cut.
     assert(model.setMinProfit(db, formula, "15"))
     assert(math.abs(model.threshold(formula, db, {}, time()) - (expected[index] - 1500)) < 0.00001)
-    -- The higher of the silver minimum and the percentage floor wins.
-    db.profitFloor = 1
-    assert(math.abs(model.threshold(formula, db, {}, time()) - (expected[index] - math.max(1500, expected[index]*.01))) < 0.00001)
-    db.profitFloor = 50
+    -- Switching to the percentage ignores the amount but keeps it for later.
+    db.profitPercent = 50
+    assert(model.setProfitMode(db, formula, "global") and not model.setProfitMode(db, formula, "global"))
     assert(math.abs(model.threshold(formula, db, {}, time()) - expected[index]*.5) < 0.00001)
-    db.profitFloor = 0
+    assert(math.abs(model.minimum(formula, db, 1000) - 500) < 0.00001 and not model.minimum(formula, db, nil))
+    -- A tier's own percentage starts at the global one and then no longer follows it.
+    assert(model.setProfitMode(db, formula, "percent") and math.abs(model.minimum(formula, db, 1000) - 500) < 0.00001)
+    db.profitPercent = 40
+    assert(model.setTierPercent(db, formula, "10") and not model.setTierPercent(db, formula, "51"))
+    assert(math.abs(model.threshold(formula, db, {}, time()) - expected[index]*.9) < 0.00001)
+    model.setProfitMode(db, formula, "silver")
+    assert(math.abs(model.threshold(formula, db, {}, time()) - (expected[index] - 1500)) < 0.00001)
     db.minProfit[formula.group .. formula.level] = 9999
     cap, state = model.threshold(formula, db, {}, time())
     assert(cap == nil and state == "unprofitable")
@@ -49,23 +59,34 @@ local function testProfitSettings()
     local key = "Weapons56–60"
     -- Upgrading from 1.2.5: the old buffer is dropped and defaults appear.
     local saved = model.initialize({buffer = 8})
-    assert(saved.buffer == nil and saved.profitFloor == 0)
+    assert(saved.buffer == nil and saved.profitPercent == addon.config.profitPercent and not next({saved.profitFloor}))
     for _, formula in ipairs(addon.config.formulas) do
         assert(saved.minProfit[formula.group .. formula.level] == formula.minProfit and formula.minProfit > 0)
+        assert(model.profitMode(saved, formula) == "global")
     end
+    -- The earlier optional floor becomes the shared percentage.
+    assert(model.initialize({profitFloor = 4}).profitPercent == 4)
+    assert(model.initialize({profitPercent = 0}).profitPercent == 0)
+    -- Malformed modes fall back to global; a tier set to Manual before the modes existed uses silver.
+    local modes = model.initialize({manualProfit = {[key] = true}, profitMode = {["Armor46–50"] = 5, ["Armor51–55"] = "percent"}, tierPercent = {["Armor51–55"] = 99}})
+    assert(modes.profitMode[key] == "silver" and modes.profitMode["Armor46–50"] == "global" and modes.manualProfit == nil)
+    assert(modes.profitMode["Armor51–55"] == "percent" and modes.tierPercent["Armor51–55"] == addon.config.profitPercent)
     -- Edits, including 0, survive a reload; other tiers keep their values.
     assert(model.setMinProfit(saved, addon.config.formulas[6], "55") and model.setMinProfit(saved, addon.config.formulas[1], "0"))
-    assert(model.setProfitFloor(saved, "3"))
+    assert(model.setProfitPercent(saved, "3") and model.setProfitMode(saved, addon.config.formulas[6], "silver"))
+    assert(model.setProfitMode(saved, addon.config.formulas[5], "percent") and model.setTierPercent(saved, addon.config.formulas[5], "0"))
     saved = model.initialize(saved)
-    assert(saved.minProfit[key] == 55 and saved.minProfit["Armor46–50"] == 0 and saved.minProfit["Armor51–55"] == 15 and saved.profitFloor == 3)
+    assert(saved.minProfit[key] == 55 and saved.minProfit["Armor46–50"] == 0 and saved.minProfit["Armor51–55"] == 15 and saved.profitPercent == 3)
+    assert(model.profitMode(saved, addon.config.formulas[6]) == "silver" and model.profitMode(saved, addon.config.formulas[1]) == "global")
+    assert(model.profitMode(saved, addon.config.formulas[5]) == "percent" and saved.tierPercent["Weapons51–55"] == 0)
     -- Invalid or unchanged input leaves the saved value alone.
     for _, value in ipairs({"", "abc", "-1", "2.5", "10000", "55"}) do
         assert(not model.setMinProfit(saved, addon.config.formulas[6], value) and saved.minProfit[key] == 55)
     end
-    assert(not model.setProfitFloor(saved, "51") and saved.profitFloor == 3)
+    assert(not model.setProfitPercent(saved, "51") and saved.profitPercent == 3)
     -- Malformed saved data falls back to defaults.
-    saved = model.initialize({minProfit = {[key] = "x", ["Armor46–50"] = -4}, profitFloor = {}})
-    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 8 and saved.profitFloor == 0)
+    saved = model.initialize({minProfit = {[key] = "x", ["Armor46–50"] = -4}, profitPercent = {}, profitMode = 5, tierPercent = "x"})
+    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 8 and saved.profitPercent == addon.config.profitPercent)
     assert(model.initialize({minProfit = "bad"}).minProfit[key] == 45)
     -- Untouched first defaults are replaced once; edited values stay, even when set to an old default later.
     saved = model.initialize({minProfit = {[key] = 40, ["Armor46–50"] = 9}})
@@ -156,8 +177,7 @@ local function testForeverForgeIntegration()
             notified = notified + 1
         end,
     }
-    local fresh = model.initialize({profitFloor = 10})
-    setMinimums(fresh, 0)
+    local fresh = model.initialize({profitPercent = 10})
     for index, reagent in ipairs(addon.config.reagents) do
         fresh.prices[reagent.id] = {price = prices[index], at = time()}
     end
@@ -178,7 +198,7 @@ local function testForeverForgeIntegration()
     assert(integration.sync(scanner, 20, true) == 6 and #targets == 7 and forgotten == 5)
     assert(integration.sync(scanner, 20, false) == 5 and #targets == 6 and forgotten == 11)
     -- A tier that cannot reach its minimum is skipped and its old target removed.
-    fresh.minProfit["Weapons56–60"] = 9999
+    fresh.minProfit["Weapons56–60"], fresh.profitMode["Weapons56–60"] = 9999, "silver"
     assert(integration.sync(scanner, 20, false) == 4 and #targets == 5 and forgotten == 16)
     fresh.minProfit["Weapons56–60"] = 0
     assert(integration.sync(scanner, 20, false) == 5 and #targets == 6 and forgotten == 20)

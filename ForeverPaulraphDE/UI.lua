@@ -18,7 +18,8 @@ local buttonStyles = {
     stop = {background = {0.22, 0.15, 0.16}, border = {0.40, 0.26, 0.28}, text = {0.91, 0.59, 0.59}},
     selected = {background = {0.26, 0.22, 0.13}, border = {0.56, 0.44, 0.25}, text = palette.gold},
 }
-local paneOffset, frameWidth, marketHeight = 396, 806, 420
+local paneOffset, frameWidth, marketHeight = 396, 806, 530
+local shareWidth = 42
 local white = "Interface\\Buttons\\WHITE8X8"
 
 local function text(parent, x, y, width, value, size, color, alignment)
@@ -37,6 +38,7 @@ local function panel(parent, x, y, width, height, color)
     texture:SetPoint("TOPLEFT", x, y)
     texture:SetSize(width, height)
     texture:SetColorTexture(color[1], color[2], color[3], 1)
+    return texture
 end
 
 local function button(parent, caption, x, y, width, callback, iconTexture, style, height, fontSize)
@@ -72,6 +74,7 @@ local function button(parent, caption, x, y, width, callback, iconTexture, style
         label:SetText(value)
     end
     function control:SetFDEStyle(name)
+        if current == buttonStyles[name] then return end
         current = buttonStyles[name]
         paint(false)
     end
@@ -103,7 +106,7 @@ local function statusPanel(parent, y, height)
 end
 
 function UI.new(scanner, db, addonName, sniper, session)
-    local self = setmetatable({scanner = scanner, sniper = sniper, db = db, rows = {}, values = {}, fields = {}}, UI)
+    local self = setmetatable({scanner = scanner, sniper = sniper, db = db, rows = {}, values = {}, fields = {}, tiers = {}}, UI)
     local frame = CreateFrame("Frame", "ForeverPaulraphDEPanel", UIParent, "BackdropTemplate")
     self.frame = frame
     frame:SetSize(frameWidth, marketHeight)
@@ -137,7 +140,7 @@ function UI.new(scanner, db, addonName, sniper, session)
     market:SetSize(410, marketHeight - 30)
     self.market = market
     text(market, 14, -23, 380, "MARKET", 11, palette.gold)
-    panel(frame, paneOffset + 7, -48, 1, 360, {0.25, 0.28, 0.32})
+    panel(frame, paneOffset + 7, -48, 1, marketHeight - 60, {0.25, 0.28, 0.32})
     frame:SetScript("OnHide", function() self:commitFields() end)
     self.status, self.progress = statusPanel(market, -49, 22)
     self.marketStart = button(market, "Scan prices", 14, -78, 163, function()
@@ -183,12 +186,8 @@ function UI.new(scanner, db, addonName, sniper, session)
         row.retry:Hide()
         self.rows[id] = row
     end
-    text(market, 14, -233, 375, "REQUIRED LEVEL  /  MIN PROFIT (SILVER)  /  MAX BUYOUT", 10, palette.muted)
-    panel(market, 12, -249, 190, 92, {0.13, 0.18, 0.23})
-    panel(market, 208, -249, 190, 92, {0.20, 0.17, 0.12})
-    text(market, 20, -255, 175, "ARMOR", 11, {0.67, 0.76, 0.88})
-    text(market, 216, -255, 175, "WEAPONS", 11, palette.gold)
-    local function field(x, y, width, letters, title, help, get, set, detail)
+    -- A number box. While locked() is true it only shows the value.
+    local function field(x, y, width, letters, title, help, get, set, detail, locked)
         local input = CreateFrame("EditBox", nil, market, "InputBoxTemplate")
         input:SetSize(width, 20)
         input:SetPoint("TOPLEFT", x, y)
@@ -197,14 +196,18 @@ function UI.new(scanner, db, addonName, sniper, session)
         input:SetMaxLetters(letters)
         input:SetJustifyH("CENTER")
         input:SetText(tostring(get()))
+        function input:isLocked() return locked ~= nil and locked() end
         function input:commit(value)
-            if set(value) and sniper.candidate then sniper:skip() end
+            if not self:isLocked() and set(value) and sniper.candidate then sniper:skip() end
             self:SetText(tostring(get()))
         end
         function input:refresh()
             if not self:HasFocus() then self:SetText(tostring(get())) end
+            self:SetEnabled(not self:isLocked())
+            self:SetTextColor(unpack(self:isLocked() and palette.muted or {1, 1, 1}))
         end
         function input:step(delta)
+            if self:isLocked() then return end
             self:ClearFocus()
             self:commit(math.max(0, get() + delta))
             self:refresh()
@@ -223,7 +226,7 @@ function UI.new(scanner, db, addonName, sniper, session)
         input:SetScript("OnEnter", function(control)
             GameTooltip:SetOwner(control, "ANCHOR_RIGHT")
             GameTooltip:SetText(title)
-            GameTooltip:AddLine(help, 1, 1, 1, true)
+            GameTooltip:AddLine(type(help) == "function" and help() or help, 1, 1, 1, true)
             local market = detail and detail()
             if market then GameTooltip:AddLine(market, 0.94, 0.83, 0.57, true) end
             GameTooltip:Show()
@@ -232,37 +235,101 @@ function UI.new(scanner, db, addonName, sniper, session)
         self.fields[#self.fields + 1] = input
         return input
     end
-    local groupX = { Armor = 20, Weapons = 216 }
-    local groupRows = { Armor = 0, Weapons = 0 }
+    text(market, 14, -238, 130, "MINIMUM PROFIT", 11, palette.gold)
+    text(market, 190, -238, 110, "Global:", 11, {0.86, 0.87, 0.9}, "RIGHT")
+    text(market, 60, -262, 108, "BASED ON", 9, palette.muted)
+    text(market, 176, -262, 48, "%", 9, palette.muted)
+    text(market, 224, -262, 48, "SILVER", 9, palette.muted)
+    text(market, 274, -262, 46, "SHARE", 9, palette.muted)
+    text(market, 320, -262, 74, "MAX BUYOUT", 9, palette.muted, "RIGHT")
+    local tierY, lastGroup = -259, nil
     for index, formula in ipairs(config.formulas) do
-        local x = groupX[formula.group]
-        local y = -273 - groupRows[formula.group] * 22
-        groupRows[formula.group] = groupRows[formula.group] + 1
-        text(market, x, y, 40, formula.level, 11, {0.73, 0.76, 0.81})
-        field(x + 44, y + 4, 32, 4, formula.group .. " " .. formula.level .. ": minimum profit",
-            "In silver, on average, after the AH cut. Assumes an active Arcane Salvager.",
-            function() return db.minProfit[formula.group .. formula.level] end,
-            function(value) return model.setMinProfit(db, formula, value) end,
-            function() return self:floorText(formula) end)
-        self.values[index] = text(market, x + 82, y, 92, "", 11, palette.green, "RIGHT")
+        local armor = formula.group == "Armor"
+        local color = armor and {0.67, 0.76, 0.88} or palette.gold
+        if formula.group ~= lastGroup then
+            text(market, 14, tierY - 3, armor and 46 or 120, formula.group:upper(), 10, color)
+            tierY, lastGroup = tierY - 17, formula.group
+        end
+        local y = tierY
+        tierY = tierY - 25
+        local shade = (index % 2) * 0.02
+        panel(market, 12, y, 386, 24, armor and {0.12 + shade, 0.16 + shade, 0.20 + shade} or {0.18 + shade, 0.155 + shade, 0.11 + shade})
+        text(market, 18, y - 7, 42, formula.level, 11, color)
+        local function mode() return model.profitMode(db, formula) end
+        local function switch(target)
+            return function()
+                self:commitFields()
+                if model.setProfitMode(db, formula, target) and sniper.candidate then sniper:skip() end
+                self:render()
+            end
+        end
+        -- The minimum in copper at the last scanned prices, and the revenue it is taken from.
+        local function minimum()
+            local net = model.net(formula, db)
+            return model.minimum(formula, db, net), net
+        end
+        local title = formula.group .. " " .. formula.level .. ": minimum profit"
+        local function cheapest() return self:floorText(formula) end
+        local tier = {
+            buttons = {
+                global = button(market, "Global", 60, y - 2, 45, switch("global"), nil, nil, 20),
+                percent = button(market, "%", 106, y - 2, 22, switch("percent"), nil, nil, 20),
+                silver = button(market, "Silver", 129, y - 2, 41, switch("silver"), nil, nil, 20),
+            },
+            percent = field(181, y - 2, 27, 3, title,
+                function()
+                    return mode() == "percent" and "Share of what the materials return after the AH cut, for this tier only."
+                        or mode() == "global" and "Locked: this tier follows the global percentage. Press % to give it its own."
+                        or "Locked: what your silver amount comes to at the last scanned prices. Press % to set a percentage instead."
+                end,
+                function()
+                    if mode() == "percent" then return db.tierPercent[formula.group .. formula.level] end
+                    if mode() == "global" then return db.profitPercent end
+                    local profit, net = minimum()
+                    return net and math.min(999, math.floor(profit / net * 100 + 0.5)) or ""
+                end,
+                function(value) return model.setTierPercent(db, formula, value) end, cheapest,
+                function() return mode() ~= "percent" end),
+            silver = field(229, y - 2, 32, 4, title,
+                function()
+                    return mode() == "silver" and "In silver, on average, after the AH cut. Assumes an active Arcane Salvager."
+                        or "Locked: what the percentage comes to at the last scanned prices. Press Silver to set an amount instead."
+                end,
+                function()
+                    if mode() == "silver" then return db.minProfit[formula.group .. formula.level] end
+                    local profit = minimum()
+                    return profit and math.floor(profit / 100 + 0.5) or ""
+                end,
+                function(value) return model.setMinProfit(db, formula, value) end, cheapest,
+                function() return mode() ~= "silver" end),
+            priceBar = panel(market, 275, y - 8, shareWidth, 8, {0.24, 0.42, 0.32}),
+            profitBar = market:CreateTexture(nil, "ARTWORK"),
+        }
+        text(market, 210, y - 7, 12, "%", 11, palette.muted)
+        text(market, 263, y - 7, 10, "s", 11, palette.muted)
+        tier.priceBar:SetDrawLayer("BORDER") -- above the row, below the profit part
+        tier.profitBar:SetPoint("TOPLEFT", 275, y - 8)
+        tier.profitBar:SetColorTexture(palette.gold[1], palette.gold[2], palette.gold[3], 1)
+        self.tiers[index] = tier
+        self.values[index] = text(market, 320, y - 7, 74, "", 11, palette.green, "RIGHT")
     end
-    text(market, 14, -350, 45, "Floor:", 11, {0.86, 0.87, 0.9})
-    local floorField = field(63, -345, 38, 2, "Minimum profit (% of revenue)",
-        "Optional. Each tier must earn its silver minimum or this share of revenue after the AH cut, whichever is higher. 0 turns it off.",
-        function() return db.profitFloor end,
-        function(value) return model.setProfitFloor(db, value) end)
-    text(market, 104, -350, 14, "%", 11, palette.muted)
+    text(market, 14, -446, 380, "Bar: gold is your profit, green is the most you pay.", 9, palette.muted)
+    local percentField = field(308, -233, 28, 2, "Global minimum profit",
+        "Share of what the materials return after the AH cut, for every tier set to Global.",
+        function() return db.profitPercent end,
+        function(value) return model.setProfitPercent(db, value) end)
+    text(market, 339, -238, 14, "%", 11, palette.muted)
     local function scale(delta)
         db.scale = model.clamp(db.scale + delta, 0.65, 1.5)
         frame:SetScale(db.scale)
         self:render()
     end
-    button(market, "-", 122, -345, 24, function() floorField:step(-1) end)
-    button(market, "+", 150, -345, 24, function() floorField:step(1) end)
-    self.zoom = text(market, 235, -350, 81, "", 11, palette.muted, "RIGHT")
+    button(market, "-", 353, -233, 21, function() percentField:step(-1) end)
+    button(market, "+", 377, -233, 21, function() percentField:step(1) end)
+    self.zoom = text(market, 235, -467, 81, "", 11, palette.muted, "RIGHT")
     local zoomIcon = "Interface\\Common\\UI-Searchbox-Icon"
-    button(market, "-", 322, -345, 35, function() scale(-0.1) end, zoomIcon)
-    button(market, "+", 363, -345, 35, function() scale(0.1) end, zoomIcon)
+    button(market, "-", 322, -462, 35, function() scale(-0.1) end, zoomIcon)
+    button(market, "+", 363, -462, 35, function() scale(0.1) end, zoomIcon)
     local version = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
     local footer = "v" .. (version and version(addonName, "Version") or "?") .. string.format("  |  %g%% AH fee", config.auctionFee * 100)
     for _, formula in ipairs(config.formulas) do
@@ -270,7 +337,7 @@ function UI.new(scanner, db, addonName, sniper, session)
             footer = footer .. "  |  " .. formula.level .. " " .. formula.group:lower() .. ": unverified"
         end
     end
-    text(market, 14, -371, 380, footer, 9, palette.muted)
+    text(market, 14, -483, 380, footer, 9, palette.muted)
     local widgets = {text = text, button = button, statusPanel = statusPanel, panel = panel}
     local tabs = {}
     -- The market stays on the left; tabs only switch the right pane.
@@ -327,6 +394,21 @@ end
 function UI:commitFields()
     for _, input in ipairs(self.fields) do
         if input:HasFocus() then input:ClearFocus() end
+    end
+end
+
+-- Shows which setting a tier uses and how its minimum profit compares with the most you would pay.
+function UI:renderTier(index, formula)
+    local tier, mode = self.tiers[index], model.profitMode(self.db, formula)
+    for name, control in pairs(tier.buttons) do control:SetFDEStyle(name == mode and "selected" or "normal") end
+    local net = model.net(formula, self.db)
+    if net then
+        tier.profitBar:SetSize(math.max(1, shareWidth * math.min(1, model.minimum(formula, self.db, net) / net)), 8)
+        tier.profitBar:Show()
+        tier.priceBar:Show()
+    else
+        tier.profitBar:Hide()
+        tier.priceBar:Hide()
     end
 end
 
@@ -400,6 +482,7 @@ function UI:render()
     self.zoom:SetText(string.format("Zoom: %d%%", math.floor(self.db.scale * 100 + 0.5)))
     for _, reagent in ipairs(config.reagents) do self:renderRow(reagent, now, clock) end
     for index, formula in ipairs(config.formulas) do
+        self:renderTier(index, formula)
         local value, state = scanner:getThreshold(formula, now)
         local caption = state == "failed" and "Retry" or state == "stale" and "Stale"
             or state == "unprofitable" and "No profit" or state == "partial" and "~No profit"

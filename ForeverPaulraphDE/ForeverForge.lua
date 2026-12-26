@@ -23,6 +23,7 @@ end
 
 -- Works with any ForeverForge version: only the export changes its data and needs the exact version.
 -- These signals were checked in 2.16.2 and 2.17.11. An error counts as busy.
+-- The second result says what ForeverForge is doing.
 function integration.busy()
     local api = ForeverForgeAuction
     local sniper = type(api) == "table" and api.Sniper
@@ -30,15 +31,15 @@ function integration.busy()
         return false
     end
     if sniper.running then
-        return true
+        return true, "its sniper is running"
     end
     if type(sniper.ActiveTile) == "function" then
         local ok, tile = pcall(sniper.ActiveTile)
-        if not ok or tile then return true end
+        if not ok or tile then return true, "it is repeating a search" end
     end
     if type(api.PurchaseChain) == "function" then
         local ok, busy = pcall(api.PurchaseChain)
-        if not ok or busy then return true end
+        if not ok or busy then return true, "it is making a purchase" end
     end
     return false
 end

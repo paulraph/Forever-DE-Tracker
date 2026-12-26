@@ -66,7 +66,7 @@ end
 
 -- False once a price refresh can no longer wait.
 function Sniper:canBuy()
-    return self.running == true and not self.refreshing and GetTime() < self.refreshAt + config.refreshGrace
+    return self.running == true and not self.paused and not self.refreshing and GetTime() < self.refreshAt + config.refreshGrace
 end
 
 -- Reads a loaded listing again; returns nothing when it is gone or no longer eligible.
@@ -103,7 +103,7 @@ function Sniper:stop(message)
     self:clearCandidate("stopped")
     if self.running then self.log:stop(message or "Stopped") end
     self:releaseFailures(true)
-    self.running, self.request = false, nil
+    self.running, self.request, self.paused = false, nil, nil
     self.keys, self.index, self.moreBrowse = {}, 1, false
     self.nextAt = math.max(self.nextAt, GetTime() + config.sniperQueryInterval)
     self.status = message or "Stopped"
@@ -252,13 +252,14 @@ function Sniper:entry(key, row, limits)
     local limit, item = self:valuation(link, limits)
     if not limit then return nil, item end
     if row.buyoutAmount > limit.cap then return nil, "price" end
+    if self.session:isSkipped(keyIdentity(key), row.buyoutAmount) then return nil, "skipped" end
     if row.buyoutAmount > self.session:remaining() then return nil, "budget" end
     if row.buyoutAmount > GetMoney() then return nil, "gold" end
     return {id = row.auctionID, key = key, link = link, name = item.name, level = item.level, group = item.group, band = item.band, cost = row.buyoutAmount, revenue = limit.revenue, seen = GetTime()}
 end
 
 function Sniper:refresh()
-    if not self.running or self.refreshing or self.request or self.candidate then return end
+    if not self.running or self.paused or self.refreshing or self.request or self.candidate then return end
     self:tick()
 end
 
@@ -277,12 +278,12 @@ function Sniper:nextTier(limits)
     return table.remove(self.round, 1)
 end
 
--- True when a queued item no longer fits, for example after the minimum profit or reagent prices changed.
+-- True when a queued item no longer fits, for example after it was skipped or the minimum profit or reagent prices changed.
 function Sniper:outdated(key, limits)
     local queued = self.queued[keyIdentity(key)]
     if not queued then return false end
     local limit = limits[queued.tier]
-    return not limit or queued.price > limit.cap
+    return not limit or queued.price > limit.cap or self.session:isSkipped(keyIdentity(key), queued.price)
 end
 
 local function priceSorts()
@@ -324,17 +325,57 @@ function Sniper:checkWatched(limits, now)
     return true
 end
 
+-- Waits while ForeverForge uses the Auction House, without ending the session.
+function Sniper:pause(reason, now)
+    if not self.paused then
+        local offered = self.candidate or self.listings and self.listings[1]
+        if offered then self:prioritize(offered.key, offered.cost, offered.group .. offered.band) end
+        self:clearCandidate("paused")
+        if self.refreshing then
+            self.scanner:stop()
+            self.refreshing, self.refreshAt = false, now
+        end
+        -- ForeverForge's searches replace the browse results, so no more pages can be loaded.
+        self.request, self.moreBrowse = nil, false
+        self.paused = {at = now, alertAt = now + config.pauseAlert}
+        self.log:count("paused: " .. reason)
+    end
+    self.paused.reason, self.paused.clearAt = reason, nil
+    self.status = "PAUSED — not searching while ForeverForge is active"
+    if now >= self.paused.alertAt then
+        self.paused.alertAt = now + config.pauseRepeat
+        self:playSound("pauseSound")
+    end
+end
+
+-- True while paused.
+function Sniper:checkPause(now)
+    local busy, reason = addon.foreverForge.busy()
+    if busy then
+        self:pause(reason or "it is using the Auction House", now)
+        return true
+    end
+    if not self.paused then return false end
+    self.paused.clearAt = self.paused.clearAt or now
+    if now - self.paused.clearAt < config.pauseSettle then return true end
+    self.paused = nil
+    self.nextAt = math.max(self.nextAt, now)
+    self.status = "Resuming search"
+    return false
+end
+
 function Sniper:tick()
     if not self.running then return end
     if not self.scanner.opened then
         self:stop("AH closed")
         return
     end
-    if addon.foreverForge.busy() or (not self.refreshing and select(2, self.scanner:getStatus())) then
-        self:stop("Another scanner active")
+    self:releaseFailures()
+    if self:checkPause(GetTime()) then return end
+    if not self.refreshing and select(2, self.scanner:getStatus()) then
+        self:stop("Market scan active")
         return
     end
-    self:releaseFailures()
     if self.session:remaining() <= 0 then
         local pending = #self.session:current().pending
         self:stop(pending > 0 and "Budget reserved — review purchases in Session" or "Budget exhausted")
@@ -442,7 +483,7 @@ end
 
 function Sniper:receive(event, arg)
     local request = self.request
-    if not self.running or self.refreshing or not request then return end
+    if not self.running or self.paused or self.refreshing or not request then return end
     local ah = C_AuctionHouse
     local started = GetTime()
     local profile = debugprofilestop or function() return GetTime() * 1000 end
@@ -481,6 +522,10 @@ function Sniper:receive(event, arg)
                     local dead = self.deadEnds[identity]
                     eligible = not dead or price < dead.price or started - dead.at >= config.deadEndRepeat
                     if not eligible then self.log:count("deadEndsSkipped") end
+                end
+                if eligible and self.session:isSkipped(identity, price) then
+                    eligible = false
+                    self.log:count("skippedHidden")
                 end
                 if eligible then
                     self.queued[identity] = {price = price, tier = limit and item.group .. item.band or self.browseTier, unread = not limit}
@@ -549,7 +594,7 @@ function Sniper:receive(event, arg)
             end
         end
         self.status = best and "Opportunity ready — confirm purchase" or string.format("Checked %d listings — none eligible", total)
-        self.diagnostics = string.format("%d eligible | %d over cap | %d bag gold | %d budget\n%d metadata | %d filtered | %d no prices | %d invalid/owned", counts.eligible or 0, counts.price or 0, counts.gold or 0, counts.budget or 0, counts.metadata or 0, (counts.level or 0) + (counts.rarity or 0) + (counts.type or 0) + (counts.tier or 0), counts.prices or 0, (counts.listing or 0) + (counts.owned or 0))
+        self.diagnostics = string.format("%d eligible | %d over cap | %d bag gold | %d budget\n%d metadata | %d filtered | %d no prices | %d invalid/owned", counts.eligible or 0, counts.price or 0, counts.gold or 0, counts.budget or 0, counts.metadata or 0, (counts.level or 0) + (counts.rarity or 0) + (counts.type or 0) + (counts.tier or 0) + (counts.skipped or 0), counts.prices or 0, (counts.listing or 0) + (counts.owned or 0))
     else
         return
     end
@@ -572,7 +617,7 @@ function Sniper:receiveWatched(request, rows, limits)
                 self.watch:observe(key, item, row.minPrice, limit.cap)
                 local last = self.checked[identity]
                 local repeated = last and last.price == row.minPrice and GetTime() - last.at < config.watchRepeat
-                if row.minPrice <= limit.cap and row.minPrice <= funds and not repeated then
+                if row.minPrice <= limit.cap and row.minPrice <= funds and not repeated and not self.session:isSkipped(identity, row.minPrice) then
                     ready[#ready + 1] = {key = key, price = row.minPrice, tier = item.group .. item.band, profit = limit.revenue - row.minPrice}
                 end
             end
@@ -588,9 +633,13 @@ function Sniper:receiveWatched(request, rows, limits)
 end
 
 -- Drops the item's other listings too: they earn the same or less.
+-- The item is not offered again this session unless it gets cheaper.
 function Sniper:skip()
+    local target = self.candidate
+    if not target then return end
+    self.session:skip(keyIdentity(target.key), target.cost)
     self:clearCandidate("skipped")
-    self.status = "Skipped"
+    self.status = "Skipped for this session unless it gets cheaper"
 end
 
 function Sniper:buy()

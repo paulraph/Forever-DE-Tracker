@@ -80,6 +80,8 @@ assert(db.profitPercent == 8 and percent:GetText() == "8" and silver:GetText() =
 -- An own percentage starts at the global one, unlocks only its box and drops an opportunity found under the old limit.
 sniper.candidate = {}
 tier.buttons.percent.scripts.OnClick()
+-- That is not a skip: the item may be offered again if it still fits.
+assert(not (sniper.session:current() or {}).skipped)
 assert(not sniper.candidate and percent.enabled == true and silver.enabled == false and percent:GetText() == "8")
 assert(ui.tiers[2].percent:isLocked() and ui.tiers[2].silver:isLocked())
 percent.scripts.OnMouseWheel(percent, 1)

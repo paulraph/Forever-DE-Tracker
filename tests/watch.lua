@@ -322,6 +322,125 @@ local function testFailedPurchases()
     assert(not addon.Session.new(db):hasAuction(8))
 end
 
+local function testSkipMemory()
+    local sniper, session, db = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    local function search(id, ...)
+        listings = {...}
+        sniper.request = {kind = "item", key = {itemID = id}, at = clock}
+        sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = id})
+        return sniper.candidate and sniper.candidate.id
+    end
+    assert(search(1, listing(1, 100), listing(2, 100)) == 1)
+    sniper:skip()
+    -- The same item at the same or a higher price stays hidden, whichever auction it is.
+    clock = clock + 100
+    assert(not search(1, listing(1, 100), listing(3, 100), listing(4, 120)) and sniper.status:find("none eligible", 1, true))
+    -- It is not even queued, from the regular search or as a high priority item.
+    local function browse(price)
+        rows, sniper.keys, sniper.index, sniper.seenKeys, sniper.browseTier = {row(1, price), row(2, 100)}, {}, 1, {}, "Weapons51–55"
+        sniper.request = {kind = "browse", at = clock}
+        browsed(sniper)
+        return #sniper.keys
+    end
+    assert(browse(100) == 1 and sniper.keys[1].itemID == 2)
+    assert(browse(99) == 2)
+    local function watched(price)
+        rows, sniper.keys, sniper.index = {row(1, price)}, {}, 1
+        sniper.request = {kind = "watch", at = clock, keys = {{itemID = 1}}}
+        browsed(sniper)
+        return #sniper.keys
+    end
+    assert(watched(100) == 0 and watched(99) == 1)
+    -- Cheaper is offered again; skipping that lowers the bar. Other items are unaffected.
+    assert(search(1, listing(5, 99)) == 5)
+    sniper:skip()
+    sniper:skip()
+    assert(not search(1, listing(6, 99)) and search(1, listing(7, 98)) == 7)
+    assert(search(2, listing(8, 100)) == 8)
+    -- An item already queued when it was skipped is dropped without a query.
+    sniper:clearCandidate()
+    sniper:prioritize({itemID = 1}, 99, "Weapons51–55")
+    assert(sniper:outdated({itemID = 1}, sniper:limits()))
+    -- Continue keeps the skips, also after a reload. A new session forgets them.
+    sniper:stop()
+    local again = addon.Sniper.new(sniper.scanner, addon.Session.new(db))
+    again:start(true)
+    assert(again.session:isSkipped(addon.Watchlist.identity({itemID = 1}), 99))
+    again:stop()
+    again:start()
+    assert(not again.session:isSkipped(addon.Watchlist.identity({itemID = 1}), 99))
+    again:stop()
+    db.nativeSessions[1].skipped = 5
+    assert(not addon.Session.new(db):isSkipped("x", 1))
+end
+
+local function testPause()
+    local sniper, session, db, market = setup()
+    local sounds, active = {}, nil
+    sniper.playSound = function(_, setting) sounds[#sounds + 1] = setting end
+    local previous = addon.foreverForge.busy
+    addon.foreverForge.busy = function() return active ~= nil, active end
+    sniper:start()
+    sniper.watchAt = math.huge
+    listings = {listing(1, 100)}
+    sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+    sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    assert(sniper.candidate)
+    -- ForeverForge starts: nothing is sent or offered, but the session stays open.
+    active = "its sniper is running"
+    local before = #sent
+    sounds = {}
+    step(sniper, 0.25)
+    assert(sniper.paused and sniper.paused.reason == active and sniper.status:find("PAUSED", 1, true))
+    assert(sniper.running and not session:current().ended and not sniper.candidate and not sniper:canBuy() and #sounds == 0)
+    sniper:buy()
+    sniper:refresh()
+    assert(bids == 0 and #sent == before)
+    -- One sound once it lasts, then a reminder.
+    step(sniper, config.pauseAlert)
+    step(sniper, 1)
+    assert(#sounds == 1 and sounds[1] == "pauseSound")
+    step(sniper, config.pauseRepeat)
+    assert(#sounds == 2 and #sent == before)
+    -- A short gap between two ForeverForge purchases does not resume.
+    active = nil
+    step(sniper, 0.25)
+    active = "it is making a purchase"
+    step(sniper, 0.25)
+    active = nil
+    step(sniper, 0.25)
+    step(sniper, config.pauseSettle - 0.25)
+    assert(sniper.paused and #sent == before)
+    -- Then it resumes by itself, starting with the item it had found.
+    step(sniper, 0.25)
+    assert(not sniper.paused and sniper.running and #sent == before + 1)
+    assert(sent[#sent].kind == "item" and sent[#sent].argument.itemID == 1)
+    assert(db.sniperLog[1].counts["paused: its sniper is running"] == 1 and #db.nativeSessions == 1)
+    -- An interrupted price refresh starts again afterwards.
+    sniper.request = nil
+    clock = sniper.refreshAt + config.refreshGrace
+    sniper:tick()
+    clock = clock + 2
+    sniper:tick()
+    assert(sniper.refreshing)
+    active = "its sniper is running"
+    step(sniper, 0.25)
+    assert(sniper.paused and not sniper.refreshing and not select(2, market:getStatus()))
+    active = nil
+    step(sniper, 0.25)
+    step(sniper, config.pauseSettle + 1)
+    step(sniper, 1)
+    assert(sniper.refreshing and not sniper.paused)
+    -- Stopping while paused ends it normally.
+    active = "its sniper is running"
+    step(sniper, 0.25)
+    sniper:stop()
+    assert(not sniper.paused and not sniper.running and session:current().ended)
+    addon.foreverForge.busy = previous
+end
+
 local function testWatchedItems()
     local sniper, session, db = setup()
     sniper:start()
@@ -428,9 +547,11 @@ testRefreshKeepsQueue()
 testDealDuringRefresh()
 testNextListing()
 testFailedPurchases()
+testSkipMemory()
+testPause()
 testWatchedItems()
 testWatchView()
-print("PASS: refused purchases, deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")
+print("PASS: remembered skips, pausing for ForeverForge, refused purchases, deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")
 print("PASS: early page stop, tier search, kept queue, next listing, reported profit, high priority checks, memory and tab")
 
 local function testSessionLog()
@@ -447,7 +568,8 @@ local function testSessionLog()
     sniper.log:sweep()
     assert(sniper.log:floor("Weapons51–55") == 90)
     local function offer(id)
-        listings = {listing(id, 100)}
+        -- The first one is skipped; later ones are cheaper, so they are still offered.
+        listings = {listing(id, id == 1 and 100 or 99)}
         sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
         sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
         assert(sniper.candidate.id == id)

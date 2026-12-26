@@ -228,7 +228,7 @@ local function testForeverForgeIntegration()
     local api = ForeverForgeAuction
     assert(not integration.busy())
     api.Sniper.running = true
-    assert(integration.busy())
+    assert(select(2, integration.busy()) == "its sniper is running")
     api.Sniper.running = false
     api.Sniper.ActiveTile = function() return {} end
     assert(integration.busy())
@@ -236,7 +236,7 @@ local function testForeverForgeIntegration()
     assert(integration.busy())
     api.Sniper.ActiveTile = nil
     api.PurchaseChain = function() return true end
-    assert(integration.busy())
+    assert(select(2, integration.busy()) == "it is making a purchase")
     api.PurchaseChain = nil
     assert(not integration.busy())
     ForeverForgeAuction = {}

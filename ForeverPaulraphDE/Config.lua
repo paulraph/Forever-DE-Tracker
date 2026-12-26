@@ -34,6 +34,11 @@ addon.config = {
     purchaseWindow = 10,
     -- A failed purchase keeps its budget this long, in case the error belonged to another one.
     failedHold = 3,
+    -- While ForeverForge uses the Auction House the Sniper is paused. It resumes after pauseSettle quiet
+    -- seconds, and plays a sound after pauseAlert seconds and then every pauseRepeat.
+    pauseSettle = 2,
+    pauseAlert = 2,
+    pauseRepeat = 30,
     -- Sell or hold: days of daily averages to keep and to compare with, and days needed before advising.
     priceDaysKept = 30,
     priceDaysUsed = 14,
@@ -58,8 +63,9 @@ addon.config = {
     -- Master volume while the Sniper runs with music and ambience muted. 0 changes nothing.
     soundFocusLevels = { 0, 0.25, 0.5, 1 },
     soundPreview = 2,
-    -- Default sound per saved setting: an item is ready to buy, a purchase was confirmed, a purchase failed.
-    soundDefaults = { alertSound = "whisper", buySound = "quest", missSound = "abandon" },
+    -- Default sound per saved setting: an item is ready to buy, a purchase was confirmed, a purchase failed,
+    -- the Sniper is paused.
+    soundDefaults = { alertSound = "whisper", buySound = "quest", missSound = "abandon", pauseSound = "raid" },
     reagents = {
         { id = 11176, name = "Dream Dust" },
         { id = 16204, name = "Illusion Dust" },

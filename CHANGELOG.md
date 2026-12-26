@@ -20,6 +20,8 @@
 - Search each enabled tier separately, cheapest first, and stop once prices pass that tier's maximum buyout. A full round now needs far fewer pages.
 - Check items the game cannot identify once, then again only when they get cheaper or after 10 minutes.
 - Play a sound when a purchase is confirmed and another when it fails, each chosen separately from the sound for a found item.
+- Remember skipped items for the rest of the session. They are only offered again when they get cheaper.
+- Pause the Sniper while ForeverForge Auction is active instead of ending the session, with a clear notice and a repeating sound. It resumes by itself.
 - Continue the last session instead of starting a new one, keeping its purchases and counting them towards the budget.
 - End the Sniper session when the addon window is closed.
 - Add Sound focus: mute music and ambience and raise the volume while the Sniper runs, then restore your own sound settings. Off by default.

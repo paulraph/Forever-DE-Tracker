@@ -8,6 +8,7 @@ function Session.new(db)
     for _, session in ipairs(db.nativeSessions) do
         session.pending = session.pending or {}
         session.failed = type(session.failed) == "table" and session.failed or nil
+        session.skipped = type(session.skipped) == "table" and session.skipped or nil
         session.ended = session.ended or time()
     end
     if db.nativePending then
@@ -56,6 +57,21 @@ function Session:continue(gold)
     local current = self:current()
     current.budget, current.ended = gold * 10000, nil
     return true
+end
+
+-- Remembers a skipped item for the rest of the session, by item and price.
+function Session:skip(identity, price)
+    local current = self:current()
+    if not current then return end
+    current.skipped = current.skipped or {}
+    current.skipped[identity] = math.min(price, tonumber(current.skipped[identity]) or price)
+end
+
+-- True unless the item is now cheaper than when it was skipped.
+function Session:isSkipped(identity, price)
+    local current = self:current()
+    local skipped = current and current.skipped and tonumber(current.skipped[identity])
+    return skipped ~= nil and price >= skipped
 end
 
 function Session:finish()

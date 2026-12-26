@@ -101,8 +101,12 @@ function View.new(parent, sniper, session, widgets, palette)
         end, nil, nil, 20)
     end
     self.foundSound, self.boughtSound, self.missedSound = soundButton("alertSound", 14), soundButton("buySound", 143), soundButton("missSound", 272)
-    self.focus = button(opportunity, "", 14, 29, 384, function()
+    self.focus = button(opportunity, "", 14, 29, 255, function()
         sniper:nextFocus()
+        self:render()
+    end, nil, nil, 20)
+    self.pausedSound = button(opportunity, "", 272, 29, 126, function()
+        sniper:nextSound("pauseSound")
         self:render()
     end, nil, nil, 20)
     self.item = text(opportunity, 14, -19, 380, "", 13, palette.gold)
@@ -191,8 +195,11 @@ function View:render()
     end
     local notice = self.filterNoticeUntil and "  |  Changes applied" or ""
     self.filters.header:SetFDECaption((self.filters.expanded and "-  " or "+  ") .. self.filters.title .. notice)
+    local paused = sniper.paused
     self.status:SetText(sniper.status)
-    self.focus:SetFDECaption(db.soundFocus == 0 and "Sound focus: Off" or string.format("Sound focus: no music, volume %d%% while sniping", db.soundFocus * 100))
+    self.status:SetTextColor(unpack(paused and {1, 0.55, 0.3} or {0.51, 0.81, 0.60}))
+    self.focus:SetFDECaption(db.soundFocus == 0 and "Sound focus: Off" or string.format("Sound focus: no music, volume %d%%", db.soundFocus * 100))
+    self.pausedSound:SetFDECaption("Paused: " .. addon.model.sound(db, "pauseSound").name)
     self.foundSound:SetFDECaption("Found: " .. addon.model.sound(db, "alertSound").name)
     self.boughtSound:SetFDECaption("Bought: " .. addon.model.sound(db, "buySound").name)
     self.missedSound:SetFDECaption("Missed: " .. addon.model.sound(db, "missSound").name)
@@ -211,7 +218,7 @@ function View:render()
     end
     self.stop:SetEnabled(sniper.running == true)
     self.skip:SetEnabled(entry ~= nil and not sniper.refreshing)
-    self.refresh:SetEnabled(sniper.running == true and not sniper.refreshing and not sniper.request and not entry)
+    self.refresh:SetEnabled(sniper.running == true and not paused and not sniper.refreshing and not sniper.request and not entry)
     for _, control in ipairs({self.start, self.continue, self.stop, self.skip, self.refresh}) do control:SetAlpha(control:IsEnabled() and 1 or 0.45) end
     if sniper.running then
         self.budgetInput:Disable()
@@ -221,12 +228,13 @@ function View:render()
         self.intervalInput:Enable()
     end
     self.diagnostics:SetText(not sniper.refreshing and sniper.diagnostics or "Prices refresh automatically. Stop other AH scanners.")
-    self.item:SetText(entry and entry.name or "No opportunity ready")
+    self.item:SetText(paused and "PAUSED FOR FOREVERFORGE" or entry and entry.name or "No opportunity ready")
+    self.item:SetTextColor(unpack(paused and {1, 0.55, 0.3} or {0.90, 0.74, 0.40}))
     local money = addon.model.money
     self.profit:SetText(entry and "Profit: " .. money(entry.revenue - entry.cost) or "")
     self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.band(entry.level) or "")
     self.tier:SetTextColor(unpack(entry and entry.group == "Armor" and {0.55, 0.75, 1} or {0.90, 0.74, 0.40}))
-    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
+    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or paused and string.format("Not searching for %d:%02d: %s.\nResumes by itself once ForeverForge stops.", math.floor((GetTime() - paused.at) / 60), math.floor((GetTime() - paused.at) % 60), paused.reason) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
     local countdown = sniper.running and not sniper.refreshing and math.max(0, math.ceil((sniper.refreshAt or GetTime()) - GetTime()))
     local current = self.session:current()
     local pending = current and #current.pending or 0

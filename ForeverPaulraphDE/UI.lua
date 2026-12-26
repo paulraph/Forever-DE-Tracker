@@ -225,7 +225,11 @@ function UI.new(scanner, db, addonName, sniper, session)
         input:EnableMouseWheel(true)
         input:SetScript("OnMouseWheel", function(control, delta)
             -- Scrolling buys while the Sniper runs, so it must not also edit a setting under the cursor.
-            if not sniper.running then control:step(delta > 0 and 1 or -1) end
+            if sniper.running then
+                self.nativeView.onMouseWheel(control, delta)
+            else
+                control:step(delta > 0 and 1 or -1)
+            end
         end)
         input:SetScript("OnEnter", function(control)
             GameTooltip:SetOwner(control, "ANCHOR_RIGHT")
@@ -354,6 +358,20 @@ function UI.new(scanner, db, addonName, sniper, session)
     self.nativeView = addon.SniperView.new(page(79), sniper, session, widgets, palette)
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", self.nativeView.onMouseWheel)
+    -- A found item, shown beside the title while another tab is open.
+    local offer = button(frame, "", 352, -8, 362, function() self.nativeView.purchase() end, nil, "start", 36)
+    offer:EnableMouseWheel(true)
+    offer:SetScript("OnMouseWheel", self.nativeView.onMouseWheel)
+    offer.name = text(offer, 9, -5, 230, "", 12, palette.gold)
+    offer.name:SetWordWrap(false)
+    offer.details = text(offer, 9, -21, 230, "", 10, palette.price)
+    offer.profit = text(offer, 240, -5, 113, "", 14, palette.green, "RIGHT")
+    offer.profit:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
+    offer.hint = text(offer, 240, -22, 113, "Scroll or click to buy", 9, palette.muted, "RIGHT")
+    offer.skip = button(frame, "Skip", 718, -8, 46, function() sniper:skip(); self:render() end, nil, nil, 36)
+    offer:Hide()
+    offer.skip:Hide()
+    self.offer = offer
     self.sessionView = addon.SessionView.new(page(79), session, sniper, widgets, palette)
     self.watchView = addon.WatchView.new(page(79), sniper, widgets, palette)
     self.sellView = addon.SellView.new(page(79), sniper, session, widgets, palette)
@@ -399,6 +417,21 @@ function UI:commitFields()
     for _, input in ipairs(self.fields) do
         if input:HasFocus() then input:ClearFocus() end
     end
+end
+
+-- Shows a found item on the tabs that do not have it themselves.
+function UI:renderOffer()
+    local entry, offer = self.nativeView:updateOffer(), self.offer
+    if not entry or self.nativeView.frame:IsShown() then
+        offer:Hide()
+        offer.skip:Hide()
+        return
+    end
+    offer.name:SetText(entry.name)
+    offer.details:SetText(string.format("%s %s  |  %s", entry.group, model.entryBand(entry), model.money(entry.cost)))
+    offer.profit:SetText("+" .. model.money(entry.revenue - entry.cost))
+    offer:Show()
+    offer.skip:Show()
 end
 
 -- Shows which setting a tier uses and how its minimum profit compares with the most you would pay.
@@ -472,6 +505,7 @@ function UI:render()
     for _, view in ipairs({self.nativeView, self.sessionView, self.watchView, self.sellView, self.exportView}) do
         if view.frame:IsShown() then view:render() end
     end
+    self:renderOffer()
     local scanner = self.scanner
     local now, clock = time(), GetTime()
     local status, active, done, count = scanner:getStatus()

@@ -7,7 +7,14 @@ end
 addon.foreverForge = {detect = function() return false end, busy = function() return false end}
 local rendered = 0
 local function view(frame) return {frame = frame, height = 400, render = function() rendered = rendered + 1 end} end
-addon.SniperView = {new = view}
+local bought, scrolled = 0, 0
+addon.SniperView = {new = function(frame, sniper)
+    local native = view(frame)
+    native.updateOffer = function() return sniper.candidate end
+    native.purchase = function() bought = bought + 1 end
+    native.onMouseWheel = function() scrolled = scrolled + 1 end
+    return native
+end}
 addon.SessionView = {new = view}
 addon.WatchView = {new = view}
 addon.SellView = {new = view}
@@ -129,8 +136,26 @@ assert(ui.tiers[3].silver:GetText() == "99")
 ui.tiers[3].silver.scripts.OnEscapePressed(ui.tiers[3].silver)
 -- While the Sniper runs, scrolling buys, so it must not change the setting under the cursor.
 sniper.running = true
+assert(scrolled == 0)
 ui.tiers[5].silver.scripts.OnMouseWheel(ui.tiers[5].silver, -1)
+assert(scrolled == 1)
 sniper.running = false
+-- A found item is shown beside the title on every tab except the Sniper's own.
+sniper.candidate = {name = "Test Sword", group = "Weapons", level = 53, cost = 10000, revenue = 12345}
+ui:render()
+assert(not ui.offer:IsShown() and not ui.offer.skip:IsShown())
+ui.nativeView.frame:Hide()
+ui:render()
+assert(ui.offer:IsShown() and ui.offer.skip:IsShown() and ui.offer.name:GetText() == "Test Sword")
+assert(ui.offer.details:GetText() == "Weapons 51–55  |  " .. addon.model.money(10000) and ui.offer.profit:GetText() == "+" .. addon.model.money(2345))
+ui.offer.scripts.OnClick()
+ui.offer.scripts.OnMouseWheel(ui.offer, 1)
+ui.frame.scripts.OnMouseWheel(ui.frame, 1)
+assert(bought == 1 and scrolled == 3)
+sniper.candidate = nil
+ui:render()
+assert(not ui.offer:IsShown() and not ui.offer.skip:IsShown())
+ui.nativeView.frame:Show()
 -- An empty field restores the saved value.
 edit(ui.tiers[4].silver, "")
 ui.tiers[4].silver:ClearFocus()

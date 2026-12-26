@@ -488,38 +488,56 @@ local function testTierCheckboxes()
         purchases = purchases + 1
         self.candidate = nil
     end
-    view.buy:SetEnabled(true)
-    native.candidate = {}
+    -- Every scroll or click buys the item last shown, once.
+    local function found()
+        native.candidate = {}
+        view.offer = native.candidate
+    end
+    found()
     view.buy.OnMouseWheel(view.buy, 1)
     assert(purchases == 1)
     view.buy.OnMouseWheel(view.buy, -1)
     assert(purchases == 1)
-    native.candidate = {}
+    found()
     view.buy.OnMouseWheel(view.buy, -1)
     assert(purchases == 2)
-    native.candidate = {}
+    found()
     view.buy.OnClick(view.buy)
     assert(purchases == 3)
-    native.candidate = {}
-    view.buy:SetEnabled(false)
+    found()
+    view.offer = nil
     view.buy.OnMouseWheel(view.buy, 1)
     assert(purchases == 3)
-    view.buy:SetEnabled(true)
+    found()
     view.buy.OnMouseWheel(view.buy, 0)
     assert(purchases == 3)
-    native.candidate = {}
+    found()
     view.frame.OnMouseWheel(view.frame, 1)
     assert(purchases == 4)
-    native.candidate = {}
+    found()
     view.refresh.OnMouseWheel(view.refresh, -1)
     assert(purchases == 5)
-    native.candidate = {}
+    found()
     checks[1].OnMouseWheel(checks[1], 1)
     assert(purchases == 6)
-    native.candidate = {}
+    -- Also from another tab, but never an item that has not been shown yet.
+    found()
     view.frame.visible = false
     view.frame.OnMouseWheel(view.frame, 1)
-    assert(purchases == 6)
+    assert(purchases == 7)
+    found()
+    native.candidate = {}
+    view.frame.OnMouseWheel(view.frame, 1)
+    view.purchase()
+    assert(purchases == 7)
+    -- Only an affordable item is on offer.
+    session:start(50)
+    native.running, native.refreshAt, native.candidate = true, clock + 100, {cost = 500000}
+    assert(view:updateOffer() == native.candidate)
+    native.candidate.cost = 500001
+    assert(not view:updateOffer())
+    native.running, native.candidate = false, nil
+    session:finish()
     CreateFrame = previousCreateFrame
 end
 

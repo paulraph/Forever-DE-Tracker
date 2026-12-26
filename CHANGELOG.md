@@ -23,6 +23,7 @@
 - Remember skipped items for the rest of the session. They are only offered again when they get cheaper.
 - Pause the Sniper while ForeverForge Auction is active instead of ending the session, with a clear notice and a repeating sound. It resumes by itself.
 - Pause the Sniper when the budget or bag gold left cannot buy anything worth searching for, and ask for more. Add 10, 25 or 50 gold or type a new total to go on with the same session. It no longer ends when the budget is used up.
+- Show a found item beside the title on every tab, with its profit, and buy it by scrolling or clicking without returning to the Sniper tab. Scrolling over a minimum profit box now buys too while the Sniper runs.
 - Continue the last session instead of starting a new one, keeping its purchases and counting them towards the budget.
 - End the Sniper session when the addon window is closed.
 - Add Sound focus: mute music and ambience and raise the volume while the Sniper runs, then restore your own sound settings. Off by default.

@@ -135,16 +135,18 @@ function View.new(parent, sniper, session, widgets, palette)
     self.details = text(opportunity, 14, -77, 380, "", 11, palette.muted)
     self.details:SetHeight(30)
     self.details:SetWordWrap(true)
+    -- Buys only the item last shown, so a scroll never buys one that just replaced it.
     local function buy()
-        if not self.buy:IsEnabled() or not sniper.candidate then return end
+        if not self.offer or self.offer ~= sniper.candidate then return end
         local ok, err = pcall(sniper.buy, sniper)
         if not ok then
             sniper:recover(err)
         end
     end
+    self.purchase = buy
     self.buy = button(opportunity, "Buy displayed item", 14, -113, 384, buy, nil, "start", 32, 13)
     self.onMouseWheel = function(_, delta)
-        if delta ~= 0 and parent:IsVisible() then buy() end
+        if delta ~= 0 then buy() end
     end
     local function bindWheel(frame)
         frame:EnableMouseWheel(true)
@@ -195,6 +197,12 @@ function View:layout()
     self.opportunity:SetHeight(278)
     self.height = 79 - y + 306
     if self.onResize then self.onResize(self.height) end
+end
+
+-- Runs on every tab, because a found item can be bought from all of them. Returns the item on offer.
+function View:updateOffer()
+    self.offer = self.sniper:buyable()
+    return self.offer
 end
 
 function View:render()
@@ -268,6 +276,6 @@ function View:render()
     self.skip:SetShown(short ~= "budget")
     for _, control in ipairs(self.addBudget) do control:SetShown(short == "budget") end
     self.pending:SetText(pending > 0 and (review and string.format("%d unconfirmed — click Review purchases", pending) or string.format("%d unconfirmed — review after stopping", pending)) or missed > 0 and string.format("%d missed — bought by someone else, budget returned", missed) or "")
-    self.buy:SetEnabled(entry ~= nil and sniper:canBuy() and entry.cost <= GetMoney() and entry.cost <= self.session:remaining())
+    self.buy:SetEnabled(self:updateOffer() ~= nil)
     self.buy:SetAlpha(self.buy:IsEnabled() and 1 or 0.45)
 end

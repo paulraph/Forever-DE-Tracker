@@ -69,6 +69,12 @@ function Sniper:canBuy()
     return self.running == true and not self.paused and not self.refreshing and GetTime() < self.refreshAt + config.refreshGrace
 end
 
+-- The found item, if it can be bought now.
+function Sniper:buyable()
+    local entry = self.candidate
+    return entry and self:canBuy() and entry.cost <= GetMoney() and entry.cost <= self.session:remaining() and entry or nil
+end
+
 -- Reads a loaded listing again; returns nothing when it is gone or no longer eligible.
 function Sniper:reload(target, limits)
     for i = 1, C_AuctionHouse.GetNumItemSearchResults(target.key) or 0 do

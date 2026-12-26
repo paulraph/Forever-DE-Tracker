@@ -22,10 +22,12 @@
 - Play a sound when a purchase is confirmed and another when it fails, each chosen separately from the sound for a found item.
 - Remember skipped items for the rest of the session. They are only offered again when they get cheaper.
 - Pause the Sniper while ForeverForge Auction is active instead of ending the session, with a clear notice and a repeating sound. It resumes by itself.
+- Pause the Sniper when the budget or bag gold left cannot buy anything worth searching for, and ask for more. Add 10, 25 or 50 gold or type a new total to go on with the same session. It no longer ends when the budget is used up.
 - Continue the last session instead of starting a new one, keeping its purchases and counting them towards the budget.
 - End the Sniper session when the addon window is closed.
 - Add Sound focus: mute music and ambience and raise the volume while the Sniper runs, then restore your own sound settings. Off by default.
 - Return the budget of a failed purchase after a few seconds instead of holding it until you review it, and search the item again. A late confirmation still counts.
+- Choose an item's tier by its item level, which decides the materials, instead of its required level. Items such as Unerring Purpose were valued a tier too high. Past purchases are revalued in the Session and Sell tabs.
 - Let an item already found finish before a price refresh, for up to 15 seconds, instead of dropping it without an alert.
 - Drop queued items that no longer fit after the minimum profit or reagent prices change.
 - Shorten the Sniper's price refresh and keep its queue, instead of starting the search again.

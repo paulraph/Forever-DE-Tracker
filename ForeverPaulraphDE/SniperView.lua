@@ -27,6 +27,18 @@ function View.new(parent, sniper, session, widgets, palette)
     end, nil, "selected")
     self.review:Hide()
     self.skip = button(parent, "Skip", 208, -85, 190, function() sniper:skip() end)
+    -- Shown instead of Refresh and Skip while the Sniper waits for more budget.
+    self.addBudget = {}
+    for index, gold in ipairs(addon.config.budgetSteps) do
+        self.addBudget[index] = button(parent, "Add " .. gold .. "g", 12 + (index - 1) * 130, -85, 126, function()
+            sniper:addBudget(gold)
+            -- Set before the focus is lost, so that a number typed earlier is not applied as well.
+            self.budgetInput:SetText(tostring(sniper.scanner.db.sessionBudget))
+            self.budgetInput:ClearFocus()
+            self:render()
+        end, nil, "start")
+        self.addBudget[index]:Hide()
+    end
     local function section(title)
         local header = button(parent, title, 12, 0, 386, function() end)
         local body = CreateFrame("Frame", nil, parent)
@@ -48,8 +60,12 @@ function View.new(parent, sniper, session, widgets, palette)
         input:SetText(tostring(sniper.scanner.db[field]))
         input:SetScript("OnEditFocusLost", function(control)
             local value = tonumber(control:GetText())
-            if value and value >= 1 and value <= limit and not sniper.running then
-                sniper.scanner.db[field] = math.floor(value)
+            if value and value >= 1 and value <= limit then
+                if not sniper.running then
+                    sniper.scanner.db[field] = math.floor(value)
+                elseif field == "sessionBudget" then
+                    sniper:setBudget(math.floor(value))
+                end
             end
             control:SetText(tostring(sniper.scanner.db[field]))
         end)
@@ -220,21 +236,25 @@ function View:render()
     self.skip:SetEnabled(entry ~= nil and not sniper.refreshing)
     self.refresh:SetEnabled(sniper.running == true and not paused and not sniper.refreshing and not sniper.request and not entry)
     for _, control in ipairs({self.start, self.continue, self.stop, self.skip, self.refresh}) do control:SetAlpha(control:IsEnabled() and 1 or 0.45) end
-    if sniper.running then
-        self.budgetInput:Disable()
-        self.intervalInput:Disable()
-    else
-        self.budgetInput:Enable()
-        self.intervalInput:Enable()
-    end
+    local short = paused and paused.short
+    if sniper.running and short ~= "budget" then self.budgetInput:Disable() else self.budgetInput:Enable() end
+    if sniper.running then self.intervalInput:Disable() else self.intervalInput:Enable() end
     self.diagnostics:SetText(not sniper.refreshing and sniper.diagnostics or "Prices refresh automatically. Stop other AH scanners.")
-    self.item:SetText(paused and "PAUSED FOR FOREVERFORGE" or entry and entry.name or "No opportunity ready")
+    self.item:SetText(short == "budget" and "OUT OF BUDGET — ADD MORE GOLD?" or short and "NOT ENOUGH GOLD IN YOUR BAGS" or paused and "PAUSED FOR FOREVERFORGE" or entry and entry.name or "No opportunity ready")
     self.item:SetTextColor(unpack(paused and {1, 0.55, 0.3} or {0.90, 0.74, 0.40}))
     local money = addon.model.money
+    local shortText
+    if short then
+        local held = self.session:reserved(self.session:current())
+        shortText = string.format("%s left. Items worth buying cost about %s or more.\n", money(short == "budget" and self.session:remaining() or GetMoney()), money(paused.needed))
+            .. (short == "bags" and "Resumes by itself once you have more gold."
+                or held > 0 and money(held) .. " is held by unconfirmed purchases. Add gold or press Stop."
+                or "Add gold above or type a new total budget. Or press Stop.")
+    end
     self.profit:SetText(entry and "Profit: " .. money(entry.revenue - entry.cost) or "")
-    self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.band(entry.level) or "")
+    self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.entryBand(entry) or "")
     self.tier:SetTextColor(unpack(entry and entry.group == "Armor" and {0.55, 0.75, 1} or {0.90, 0.74, 0.40}))
-    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or paused and string.format("Not searching for %d:%02d: %s.\nResumes by itself once ForeverForge stops.", math.floor((GetTime() - paused.at) / 60), math.floor((GetTime() - paused.at) % 60), paused.reason) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
+    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or shortText or paused and string.format("Not searching for %d:%02d: %s.\nResumes by itself once ForeverForge stops.", math.floor((GetTime() - paused.at) / 60), math.floor((GetTime() - paused.at) % 60), paused.reason) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
     local countdown = sniper.running and not sniper.refreshing and math.max(0, math.ceil((sniper.refreshAt or GetTime()) - GetTime()))
     local current = self.session:current()
     local pending = current and #current.pending or 0
@@ -244,7 +264,9 @@ function View:render()
     self.funds:SetText("Bag gold: " .. money(GetMoney()))
     local review = not sniper.running and pending > 0
     self.review:SetShown(review)
-    self.refresh:SetShown(not review)
+    self.refresh:SetShown(not review and short ~= "budget")
+    self.skip:SetShown(short ~= "budget")
+    for _, control in ipairs(self.addBudget) do control:SetShown(short == "budget") end
     self.pending:SetText(pending > 0 and (review and string.format("%d unconfirmed — click Review purchases", pending) or string.format("%d unconfirmed — review after stopping", pending)) or missed > 0 and string.format("%d missed — bought by someone else, budget returned", missed) or "")
     self.buy:SetEnabled(entry ~= nil and sniper:canBuy() and entry.cost <= GetMoney() and entry.cost <= self.session:remaining())
     self.buy:SetAlpha(self.buy:IsEnabled() and 1 or 0.45)

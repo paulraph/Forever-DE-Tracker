@@ -90,7 +90,7 @@ function Materials:worth(purchases)
     local net, total = {}, 0
     for _, formula in ipairs(config.formulas) do net[formula.group .. formula.level] = model.net(formula, self.db) end
     for _, entry in ipairs(purchases) do
-        local value = type(entry.level) == "number" and entry.group and net[entry.group .. model.band(entry.level)]
+        local value = type(entry.level) == "number" and entry.group and net[entry.group .. model.entryBand(entry)]
         if not value then return nil end
         total = total + math.floor(value)
     end

@@ -25,6 +25,8 @@ cap    = net − profit                maximum buyout
 
 Bands are **required** level. Uncommon items usually have an item level 5 higher, so band 46–50 corresponds to item level 51–55 in the usual disenchant tables.
 
+Item level decides the materials, and a few items break the usual difference. Unerring Purpose has item level 56 *and* required level 56: it disenchants like band 51–55 (it gave single Illusion Dusts, impossible at 56–60). So the Sniper takes the band from item level − 5 (`model.disenchantLevel()`, `model.entryBand()`). Auction House searches and ForeverForge targets can only filter by required level: the Sniper corrects each result, the export cannot.
+
 Expected quantity is `chance × average stack`. The table compares the values in `Config.lua` with this model:
 
 - Armor: 75% dust, 20% essence, 5% shard. Weapons: 20% dust, 75% essence, 5% shard.

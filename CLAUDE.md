@@ -31,11 +31,15 @@ Every file receives the private namespace via `local _, addon = ...` and attache
 
 **Pricing.** `Config.lua` holds the reagents and the six formulas (group × level band). `model.threshold()` returns a value plus a state: `ready`, `partial`, `stale`, `missing`, `failed` or `unprofitable` (cannot reach its minimum profit), plus revenue after the AH cut. `db.profitMode[key]` says how a tier sets its minimum profit: `global` (`db.profitPercent` of net revenue), `percent` (its own `db.tierPercent`) or `silver` (its own `db.minProfit`). Exactly one applies; use `model.minimum()`. The values not in use are kept. Yields already include the Arcane Salvager bonus: read `docs/design/pricing.md` before changing the math. The market pane displays `partial` values with `~`, but the Sniper and ForeverForge export must only act on `ready`. Stale age depends on `db.refreshMinutes` (`model.maxAge`). All prices are in copper; budgets are entered in gold.
 
+**Tier of an item.** Item level − 5 decides the band, not the required level: use `model.entryBand()` for found or saved items. A browse by required level can therefore return items of another tier.
+
 **Band keys.** Level bands such as `"46–50"` contain an en dash, not a hyphen. `group .. level` is the key for saved tier filters and price limits, and the same literals are repeated in `Sniper.lua` and `SniperView.lua`.
 
 **Purchases (`Sniper.lua`, `Session.lua`).** The Sniper browses, queues item keys, checks individual listings, and sets one `candidate`. `buy()` revalidates the listing, reserves its cost in the session, and only then calls `PlaceBid`. A purchase counts as spent only when `AUCTION_HOUSE_PURCHASE_COMPLETED` confirms its auction ID, which can arrive after the session has ended. Unconfirmed entries stay in `pending`, reserving budget, until confirmed or reviewed manually after the session ends. `AUCTION_HOUSE_SHOW_ERROR` carries no auction ID, so `purchaseError()` blames the oldest unanswered purchase in `submitted`; after `failedHold` it moves to `session.failed`, which frees its budget but still accepts a late confirmation. A purchase with no answer at all stays in `pending`. `buy()` must only ever be triggered by player input (click or mouse wheel); the addon does not automate purchases.
 
 After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
+
+**Out of money.** `checkMoney()` pauses when the budget or bag gold left is below `minimumFunds` of the lowest enabled maximum buyout; `sniper.paused.short` (`"budget"` or `"bags"`) tells this pause from a ForeverForge one, which takes precedence. It first waits for unanswered purchases, which may return their budget. `setBudget()` also changes `db.sessionBudget`, so Continue keeps the raised total.
 
 **Skips.** `session.skipped[identity]` holds the lowest price an item was skipped at. `isSkipped()` hides it at that price or above for the rest of the session, including after Continue.
 

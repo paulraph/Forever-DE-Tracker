@@ -39,6 +39,10 @@ addon.config = {
     pauseSettle = 2,
     pauseAlert = 2,
     pauseRepeat = 30,
+    -- The Sniper also pauses when it cannot spend this share of the lowest maximum buyout: listings are
+    -- rarely cheaper than that, so it would search for nothing.
+    minimumFunds = 0.9,
+    budgetSteps = { 10, 25, 50 },
     -- Sell or hold: days of daily averages to keep and to compare with, and days needed before advising.
     priceDaysKept = 30,
     priceDaysUsed = 14,

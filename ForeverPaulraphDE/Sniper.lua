@@ -219,20 +219,21 @@ function Sniper:valuation(link, limits)
     local item = self.metadata[link]
     if not item then
         local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-        local ok, name, _, quality, _, level, _, _, stack, equip, _, _, class = pcall(get, link)
-        if not ok or type(name) ~= "string" or type(quality) ~= "number" or type(level) ~= "number" or type(class) ~= "number" or type(stack) ~= "number" or type(equip) ~= "string" then
+        local ok, name, _, quality, itemLevel, level, _, _, stack, equip, _, _, class = pcall(get, link)
+        if not ok or type(name) ~= "string" or type(quality) ~= "number" or type(itemLevel) ~= "number" or type(level) ~= "number" or type(class) ~= "number" or type(stack) ~= "number" or type(equip) ~= "string" then
             if type(link) == "number" and C_Item and C_Item.RequestLoadItemDataByID then
                 pcall(C_Item.RequestLoadItemDataByID, link)
             end
             return nil, "metadata"
         end
         if quality ~= 2 then return nil, "rarity" end
-        if level < 46 or level > 60 then return nil, "level" end
+        local tierLevel = model.disenchantLevel(itemLevel)
+        if tierLevel < 46 or tierLevel > 60 then return nil, "level" end
         local group = class == 2 and "Weapons" or class == 4 and "Armor"
         if not group or stack ~= 1 or not equip or equip == "" or equip == "INVTYPE_NON_EQUIP" or equip == "INVTYPE_BAG" or equip == "INVTYPE_TABARD" or equip == "INVTYPE_BODY" or equip == "INVTYPE_RELIC" then
             return nil, "type"
         end
-        item = {name = name, level = level, group = group, band = model.band(level)}
+        item = {name = name, level = level, itemLevel = itemLevel, group = group, band = model.band(tierLevel)}
         self.metadata[link] = item
     end
     if not self:tierEnabled(item.group, item.band) then return nil, "tier" end
@@ -255,7 +256,7 @@ function Sniper:entry(key, row, limits)
     if self.session:isSkipped(keyIdentity(key), row.buyoutAmount) then return nil, "skipped" end
     if row.buyoutAmount > self.session:remaining() then return nil, "budget" end
     if row.buyoutAmount > GetMoney() then return nil, "gold" end
-    return {id = row.auctionID, key = key, link = link, name = item.name, level = item.level, group = item.group, band = item.band, cost = row.buyoutAmount, revenue = limit.revenue, seen = GetTime()}
+    return {id = row.auctionID, key = key, link = link, name = item.name, level = item.level, itemLevel = item.itemLevel, group = item.group, band = item.band, cost = row.buyoutAmount, revenue = limit.revenue, seen = GetTime()}
 end
 
 function Sniper:refresh()
@@ -327,7 +328,8 @@ end
 
 -- Waits while ForeverForge uses the Auction House, without ending the session.
 function Sniper:pause(reason, now)
-    if not self.paused then
+    -- ForeverForge takes over from a pause for money, which is checked again afterwards.
+    if not self.paused or self.paused.short then
         local offered = self.candidate or self.listings and self.listings[1]
         if offered then self:prioritize(offered.key, offered.cost, offered.group .. offered.band) end
         self:clearCandidate("paused")
@@ -355,13 +357,66 @@ function Sniper:checkPause(now)
         self:pause(reason or "it is using the Auction House", now)
         return true
     end
-    if not self.paused then return false end
+    if not self.paused or self.paused.short then return false end
     self.paused.clearAt = self.paused.clearAt or now
     if now - self.paused.clearAt < config.pauseSettle then return true end
     self.paused = nil
     self.nextAt = math.max(self.nextAt, now)
     self.status = "Resuming search"
     return false
+end
+
+-- "budget" or "bags" when the money left cannot buy anything worth searching for, and the amount needed.
+function Sniper:shortOf()
+    local lowest
+    for _, limit in pairs((self:limits())) do lowest = math.min(lowest or limit.cap, limit.cap) end
+    -- Prices can become stale during the pause; keep using the last known amount then.
+    local needed = lowest and math.max(1, math.floor(lowest * config.minimumFunds)) or self.paused and self.paused.needed or 1
+    if self.session:remaining() < needed then return "budget", needed end
+    if GetMoney() < needed then return "bags", needed end
+end
+
+-- Pauses while there is too little money, without ending the session. True while waiting or paused.
+function Sniper:checkMoney(now)
+    local short, needed = self:shortOf()
+    if not short then
+        if self.paused then
+            self.paused = nil
+            self.nextAt = math.max(self.nextAt, now)
+            self.status = "Resuming search"
+        end
+        return false
+    end
+    if not self.paused then
+        -- A refused purchase returns its budget, so wait for the answers first.
+        if short == "budget" and #self.submitted > 0 then
+            self.status = "Waiting for purchase confirmations"
+            return true
+        end
+        self.request, self.moreBrowse = nil, false
+        self.paused = {at = now, alertAt = now}
+        self.log:count("paused: " .. (short == "budget" and "out of budget" or "out of bag gold"))
+    end
+    self.paused.short, self.paused.needed = short, needed
+    self.status = short == "budget" and "OUT OF BUDGET — add gold to continue" or "NOT ENOUGH GOLD IN YOUR BAGS"
+    if now >= self.paused.alertAt then
+        self.paused.alertAt = now + config.pauseRepeat
+        self:playSound("pauseSound")
+    end
+    return true
+end
+
+-- Changes the budget while paused for money. The setting follows, so that Continue keeps the same total.
+function Sniper:setBudget(gold)
+    if not self.running or not self.paused or not self.paused.short then return false end
+    local ok, err = self.session:setBudget(gold)
+    if ok then self.scanner.db.sessionBudget = gold else self.status = err end
+    return ok
+end
+
+function Sniper:addBudget(gold)
+    local current = self.session:current()
+    return current ~= nil and self:setBudget(math.min(10000, math.floor(current.budget / 10000) + gold))
 end
 
 function Sniper:tick()
@@ -376,12 +431,8 @@ function Sniper:tick()
         self:stop("Market scan active")
         return
     end
-    if self.session:remaining() <= 0 then
-        local pending = #self.session:current().pending
-        self:stop(pending > 0 and "Budget reserved — review purchases in Session" or "Budget exhausted")
-        return
-    end
     local now = GetTime()
+    if self.paused and self:checkMoney(now) then return end
     if self.refreshing then
         local status, active, done, count = self.scanner:getStatus()
         if active then
@@ -423,6 +474,7 @@ function Sniper:tick()
         self:offerNext()
         if self.candidate then return end
     end
+    if self:checkMoney(now) then return end
     if self.request then
         if now - self.request.at > config.queryTimeout then
             self.log:count("timeouts")
@@ -514,7 +566,8 @@ function Sniper:receive(event, arg)
                 local limit, item = self:valuation(link or key.itemID, limits)
                 local eligible = limit and price <= limit.cap
                 if limit then
-                    self.floorSeen = true
+                    -- The search uses required levels, so it can also return items worth another tier.
+                    self.floorSeen = self.floorSeen or item.group .. item.band == self.browseTier
                     self.watch:observe(key, item, price, limit.cap)
                     self.log:price(item.group .. item.band, price, limit.cap)
                 elseif item == "metadata" and price <= highest then

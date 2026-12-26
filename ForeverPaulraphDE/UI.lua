@@ -481,7 +481,7 @@ function UI:render()
     self.marketStop:SetEnabled(not self.sniper.running)
     self.marketStart:SetAlpha(self.sniper.running and 0.45 or 1)
     self.marketStop:SetAlpha(self.sniper.running and 0.45 or 1)
-    self.status:SetText(active and (done .. "/" .. count .. "  |  " .. status) or self.sniper.paused and "SNIPER PAUSED — ForeverForge is active" or self.sniper.running and "Sniper active — automatic price refresh enabled" or status)
+    self.status:SetText(active and (done .. "/" .. count .. "  |  " .. status) or self.sniper.paused and (self.sniper.paused.short == "budget" and "SNIPER PAUSED — out of budget" or self.sniper.paused.short and "SNIPER PAUSED — not enough gold in your bags" or "SNIPER PAUSED — ForeverForge is active") or self.sniper.running and "Sniper active — automatic price refresh enabled" or status)
     self.status:SetTextColor(unpack(self.sniper.paused and palette.orange or palette.green))
     for _, input in ipairs(self.fields) do input:refresh() end
     self.zoom:SetText(string.format("Zoom: %d%%", math.floor(self.db.scale * 100 + 0.5)))

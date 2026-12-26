@@ -12,7 +12,7 @@ time = function() return 1000 + clock end
 GetMoney = function() return money end
 Enum = {AuctionHouseSortOrder = {Price = 0, Name = 1}, AuctionHouseFilter = {UncommonQuality = 8}}
 -- Item IDs are names here: every item is a level 53 weapon.
-GetItemInfo = function(item) return "Sword " .. tostring(item), nil, 2, 55, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
+GetItemInfo = function(item) return "Sword " .. tostring(item), nil, 2, 58, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
 C_Item = nil
 local sent, rows, listings, full, bids
 local function setup(saved)
@@ -376,6 +376,87 @@ local function testSkipMemory()
     assert(not addon.Session.new(db):isSkipped("x", 1))
 end
 
+local function testOutOfMoney()
+    local sniper, session, db = setup({sessionBudget = 50})
+    local sounds, active = {}, false
+    sniper.playSound = function(_, setting) sounds[#sounds + 1] = setting end
+    local previous = addon.foreverForge.busy
+    addon.foreverForge.busy = function() return active, "its sniper is running" end
+    sniper:start()
+    sniper.watchAt = math.huge
+    local lowest = math.huge
+    for _, limit in pairs((sniper:limits())) do lowest = math.min(lowest, limit.cap) end
+    local needed = math.floor(lowest * config.minimumFunds)
+    local current = session:current()
+    -- Enough for one more cheap item: keeps searching.
+    current.spent = current.budget - needed
+    step(sniper)
+    assert(not sniper.paused and #sent == 1)
+    -- One copper less: pauses, keeps the session open and asks for more, with a reminder.
+    current.spent = current.spent + 1
+    step(sniper, 1)
+    assert(sniper.paused.short == "budget" and sniper.running and not current.ended and not sniper.request)
+    assert(sniper.status:find("OUT OF BUDGET", 1, true) and #sounds == 1 and sounds[1] == "pauseSound" and not sniper:canBuy())
+    step(sniper, 5)
+    assert(#sounds == 1)
+    step(sniper, config.pauseRepeat)
+    assert(#sounds == 2 and #sent == 1)
+    -- ForeverForge takes over, and afterwards the budget is still short.
+    active = true
+    step(sniper)
+    assert(sniper.paused and not sniper.paused.short and not sniper:addBudget(10))
+    active = false
+    step(sniper)
+    step(sniper, config.pauseSettle)
+    assert(sniper.paused.short == "budget" and #sent == 1)
+    -- Prices going stale during a long pause does not resume it.
+    clock = clock + 7200
+    sniper:tick()
+    assert(next((sniper:limits())) == nil and sniper.paused.needed == needed and not sniper.refreshing)
+    -- Adding gold resumes the same session, with fresh prices first.
+    assert(sniper:addBudget(10) and current.budget == 600000 and db.sessionBudget == 60)
+    step(sniper)
+    assert(not sniper.paused and sniper.refreshing and session:current() == current and #db.nativeSessions == 1)
+    assert(db.sniperLog[1].counts["paused: out of budget"] == 2)
+    assert(not sniper:addBudget(10) and current.budget == 600000)
+    sniper:stop()
+    -- Continue keeps the raised total.
+    assert(session:continuable(db.sessionBudget) == 100000 + needed - 1)
+
+    -- Too little gold in the bags resumes by itself.
+    sniper, session = setup({sessionBudget = 50})
+    sniper:start()
+    money = needed - 1
+    step(sniper)
+    assert(sniper.paused.short == "bags" and #sent == 0)
+    money = 1e9
+    step(sniper)
+    assert(not sniper.paused and #sent == 1)
+    -- An unanswered purchase may still return its budget: wait for it without searching or asking.
+    sniper.request = nil
+    current = session:current()
+    current.budget = needed
+    session:reserve({id = 1, key = {itemID = 1}, cost = needed, revenue = needed + 1})
+    sniper.submitted = {{id = 1, key = {itemID = 1}, cost = needed, tier = "Weapons51–55", at = clock}}
+    step(sniper)
+    assert(not sniper.paused and #sent == 1 and sniper.status:find("Waiting", 1, true))
+    sniper:purchaseError(4)
+    step(sniper, config.failedHold)
+    step(sniper)
+    assert(not sniper.paused and #sent == 2)
+    -- Without an answer it pauses instead of ending the session.
+    sniper.request = nil
+    session:reserve({id = 2, key = {itemID = 2}, cost = needed, revenue = needed + 1})
+    sniper.submitted = {{id = 2, key = {itemID = 2}, cost = needed, tier = "Weapons51–55", at = clock}}
+    step(sniper)
+    assert(not sniper.paused)
+    step(sniper, config.purchaseWindow + 1)
+    assert(sniper.paused.short == "budget" and sniper.running)
+    sniper:stop()
+    assert(not sniper.paused and session:current().ended)
+    addon.foreverForge.busy = previous
+end
+
 local function testPause()
     local sniper, session, db, market = setup()
     local sounds, active = {}, nil
@@ -549,6 +630,8 @@ testNextListing()
 testFailedPurchases()
 testSkipMemory()
 testPause()
+testOutOfMoney()
+print("PASS: pause without enough budget or bag gold, adding gold, waiting for refused purchases")
 testWatchedItems()
 testWatchView()
 print("PASS: remembered skips, pausing for ForeverForge, refused purchases, deals found at refresh time, tier rounds, unreadable items, outdated queue entries and batch checks")

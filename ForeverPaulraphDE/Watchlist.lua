@@ -28,7 +28,12 @@ function Watchlist.new(db)
         end
     end
     for id, item in pairs(db.watch) do
-        if not validSaved(item) then db.watch[id] = nil end
+        if not validSaved(item) then
+            db.watch[id] = nil
+        elseif (tonumber(item.key.itemLevel) or 0) > 0 then
+            -- Earlier versions chose the band by required level.
+            item.band = model.entryBand(item)
+        end
     end
     return self
 end
@@ -42,7 +47,7 @@ function Watchlist:purchase(entry)
     if type(key) ~= "table" or type(key.itemID) ~= "number" or type(entry.level) ~= "number" or not entry.name or not entry.group then return end
     local id = Watchlist.identity(key)
     local item = self.db.watch[id] or {key = copyKey(key), bought = 0, profit = 0, at = 0}
-    item.name, item.group, item.band = entry.name, entry.group, model.band(entry.level)
+    item.name, item.group, item.band = entry.name, entry.group, model.entryBand(entry)
     item.bought = item.bought + 1
     item.profit = item.profit + entry.revenue - entry.cost
     item.at = math.max(item.at, entry.at or time())

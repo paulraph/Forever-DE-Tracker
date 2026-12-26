@@ -15,9 +15,22 @@ function model.parseWhole(value, maximum)
     return number
 end
 
--- The band of a required level from 46 to 60, as used in config.formulas.
+-- The band of a level from 46 to 60, as used in config.formulas.
 function model.band(level)
     return level <= 50 and "46–50" or level <= 55 and "51–55" or "56–60"
+end
+
+-- Item level decides the disenchant results. It is usually 5 above the required level the bands are named after,
+-- but not always, so the required level alone can overvalue an item.
+function model.disenchantLevel(itemLevel)
+    return itemLevel - 5
+end
+
+-- The band of a found or purchased item. Older entries only have the item level in their key.
+function model.entryBand(entry)
+    local itemLevel = entry.itemLevel or type(entry.key) == "table" and entry.key.itemLevel
+    if type(itemLevel) == "number" and itemLevel > 0 then return model.band(model.disenchantLevel(itemLevel)) end
+    return model.band(entry.level)
 end
 
 -- The chosen sound for a setting in config.soundDefaults, and its position in the list.

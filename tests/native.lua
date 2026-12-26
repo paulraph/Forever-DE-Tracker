@@ -16,7 +16,7 @@ local session = addon.Session.new(db)
 local sniper = addon.Sniper.new(scanner, session)
 local key = {itemID = 123}
 local row = {auctionID = 1, quantity = 1, containsOwnerItem = false, buyoutAmount = 10000, itemLink = "item:123"}
-GetItemInfo = function() return "Test Sword", "item:123", 2, 55, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
+GetItemInfo = function() return "Test Sword", "item:123", 2, 58, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
 Enum = {AuctionHouseSortOrder = {Price = 0, Name = 1}, AuctionHouseFilter = {UncommonQuality = 8}}
 local bids, browse, searches = 0, 0, 0
 C_AuctionHouse = {
@@ -196,10 +196,10 @@ local function testFastGroupedEquipment()
     assert(bids == 2 and history:current().spent == 0)
     native:confirm(1)
     assert(history:current().spent == 10000)
-    GetItemInfo = function() return "Test Armor", "item:124", 2, 60, 58, "Armor", "Cloth", 1, "INVTYPE_CHEST", 1, 0, 4 end
+    GetItemInfo = function() return "Test Armor", "item:124", 2, 63, 58, "Armor", "Cloth", 1, "INVTYPE_CHEST", 1, 0, 4 end
     local armor = {auctionID = 2, buyoutAmount = 10000, itemLink = "item:124", quantity = 4}
     assert(native:entry({itemID = 124}, armor))
-    GetItemInfo = function() return "Stackable", "item:125", 2, 60, 58, "Armor", "Cloth", 20, "INVTYPE_CHEST", 1, 0, 4 end
+    GetItemInfo = function() return "Stackable", "item:125", 2, 63, 58, "Armor", "Cloth", 20, "INVTYPE_CHEST", 1, 0, 4 end
     local entry, reason = native:entry({itemID = 125}, {auctionID = 3, buyoutAmount = 10000, itemLink = "item:125", quantity = 4})
     assert(not entry and reason == "type")
     native:stop()
@@ -252,11 +252,14 @@ local function testTierFiltersAndLowGold()
     local history = addon.Session.new(db)
     local native = addon.Sniper.new(market, history)
     local gold = 12000
+    -- The prices here are far below the limits; do not pause for the low gold.
+    local minimumFunds = addon.config.minimumFunds
+    addon.config.minimumFunds = 0
     GetMoney = function() return gold end
     GetItemInfo = function(link)
         if link == "item:unknown" or link == 999 then error("Unknown item status") end
         if link == "item:bad" then return "Bad", nil, 2, 55, "unknown" end
-        return "Test Sword", "item:123", 2, 55, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2
+        return "Test Sword", "item:123", 2, 58, 53, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2
     end
     local unknownKey = {itemID = 999}
     C_AuctionHouse.GetItemKeySampleLink = function(k)
@@ -342,6 +345,7 @@ local function testTierFiltersAndLowGold()
     for _, formula in ipairs(addon.config.formulas) do native:setTier(formula.group, formula.level, false) end
     native:start()
     assert(not native.running and #db.nativeSessions == 1)
+    addon.config.minimumFunds = minimumFunds
     GetMoney = function() return 1000000 end
 end
 
@@ -448,6 +452,35 @@ local function testTierCheckboxes()
     clock = clock + 1
     view:render()
     assert(not view.filters.header.caption:find("Changes applied", 1, true))
+    -- Out of budget: offers more gold in place of Refresh and Skip, and the budget box can be used.
+    session:start(50)
+    native.scanner.db.sessionBudget = 50
+    assert(view.skip.shown and not view.addBudget[1].shown)
+    local boxEnabled
+    view.budgetInput.Enable, view.budgetInput.Disable = function() boxEnabled = true end, function() boxEnabled = false end
+    native.paused = {at = clock, alertAt = clock, short = "budget", needed = 9000}
+    view:render()
+    assert(boxEnabled and not view.skip.shown and not view.refresh.shown and view.addBudget[1].shown)
+    assert(view.item.text:find("OUT OF BUDGET", 1, true) and view.details.text:find("Add gold above", 1, true))
+    view.budgetInput.text = "70"
+    view.addBudget[2].OnClick()
+    assert(session:current().budget == 750000 and db.sessionBudget == 75 and view.budgetInput.text == "75")
+    view.budgetInput.text = "90"
+    view.budgetInput.OnEditFocusLost(view.budgetInput)
+    assert(session:current().budget == 900000 and db.sessionBudget == 90)
+    session:reserve({id = 5, cost = 100, revenue = 200})
+    view:render()
+    assert(view.details.text:find("held by unconfirmed", 1, true))
+    native.paused.short = "bags"
+    view:render()
+    assert(not boxEnabled and view.skip.shown and not view.addBudget[1].shown and view.item.text:find("BAGS", 1, true))
+    native.paused = nil
+    -- Not while searching.
+    view.budgetInput.text = "95"
+    view.budgetInput.OnEditFocusLost(view.budgetInput)
+    assert(session:current().budget == 900000 and view.budgetInput.text == "90")
+    session:settle(session:current(), session:current().pending[1], false)
+    session:finish()
     native.running = false
     view:render()
     local purchases = 0
@@ -669,3 +702,53 @@ print("PASS: alert sound plays once per buyable opportunity, previews, turns off
 
 testTierCheckboxes()
 print("PASS: six Sniper checkbox controls, correct tier mapping and saved selection")
+
+-- Item level decides what an item disenchants into, even when its required level belongs to a higher tier.
+local function testTierFromItemLevel()
+    local model = addon.model
+    local db = model.initialize({sessionBudget = 50})
+    for _, reagent in ipairs(addon.config.reagents) do db.prices[reagent.id] = {price = 10000, at = time()} end
+    local swordKey = {itemID = 274517, itemLevel = 56, itemSuffix = 0, battlePetSpeciesID = 0}
+    local id = addon.Watchlist.identity(swordKey)
+    db.watch = {[id] = {key = swordKey, name = "Unerring Purpose", group = "Weapons", band = "56–60", bought = 6, profit = 1, at = 1}}
+    local market = addon.Scanner.new(db)
+    market:setAuctionOpen(true)
+    local native = addon.Sniper.new(market, addon.Session.new(db))
+    assert(native.watch.db.watch[id].band == "51–55")
+    local required, itemLevel = 56, 56
+    GetItemInfo = function() return "Unerring Purpose", "item:274517", 2, itemLevel, required, "Weapon", "Sword", 1, "INVTYPE_WEAPON", 1, 0, 2 end
+    GetMoney = function() return 10000000 end
+    native:start()
+    local limits = native:limits()
+    local low, high = limits["Weapons51–55"], limits["Weapons56–60"]
+    assert(low.cap < high.cap)
+    local listing = {auctionID = 9001, buyoutAmount = low.cap + 1, itemLink = "item:274517"}
+    local entry, reason = native:entry(swordKey, listing)
+    assert(not entry and reason == "price")
+    listing.buyoutAmount = low.cap
+    entry = native:entry(swordKey, listing)
+    assert(entry.band == "51–55" and entry.revenue == low.revenue and entry.level == 56 and model.entryBand(entry) == "51–55")
+    -- Found by the 56–60 search, but too expensive for its own tier: not queued, and not that search's cheapest item.
+    C_AuctionHouse.GetItemKeySampleLink = function() return "item:274517" end
+    C_AuctionHouse.GetBrowseResults = function() return {{itemKey = swordKey, minPrice = low.cap + 1}} end
+    native.browseTier, native.seenKeys, native.floorSeen, native.keys = "Weapons56–60", {}, false, {}
+    native.request = {kind = "browse", at = GetTime()}
+    native:receive("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+    assert(#native.keys == 0 and not native.floorSeen)
+    -- The usual difference of 5 keeps the tier; item levels outside the formulas are rejected.
+    native.metadata, itemLevel = {}, 61
+    assert(select(2, native:valuation("item:274517")).band == "56–60")
+    native.metadata, itemLevel = {}, 50
+    assert(select(2, native:valuation("item:274517")) == "level")
+    native.metadata, itemLevel = {}, 66
+    assert(select(2, native:valuation("item:274517")) == "level")
+    -- Purchases saved without an item level use the one in their key, or else the required level.
+    assert(model.entryBand({key = swordKey, level = 56}) == "51–55")
+    assert(model.entryBand({key = {itemID = 1}, level = 56}) == "56–60" and model.entryBand({level = 56}) == "56–60")
+    local materials = addon.Materials.new(db)
+    assert(materials:worth({{key = swordKey, group = "Weapons", level = 56}}) == low.revenue)
+    native:stop()
+end
+
+testTierFromItemLevel()
+print("PASS: tier chosen by item level, saved high priority items and purchases corrected")

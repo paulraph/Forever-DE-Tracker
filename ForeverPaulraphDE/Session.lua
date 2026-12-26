@@ -59,6 +59,15 @@ function Session:continue(gold)
     return true
 end
 
+-- Changes the total budget of the open session.
+function Session:setBudget(gold)
+    local current = self:current()
+    if not current or current.ended then return false, "No session is running" end
+    if not validBudget(gold) then return false, "Enter a budget of 1–10000 gold" end
+    current.budget = gold * 10000
+    return true
+end
+
 -- Remembers a skipped item for the rest of the session, by item and price.
 function Session:skip(identity, price)
     local current = self:current()

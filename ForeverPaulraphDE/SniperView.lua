@@ -144,7 +144,11 @@ function View.new(parent, sniper, session, widgets, palette)
         end
     end
     self.purchase = buy
-    self.buy = button(opportunity, "Buy displayed item", 14, -113, 384, buy, nil, "start", 32, 13)
+    self.buy = button(opportunity, "Buy displayed item", 14, -113, 210, buy, nil, "start", 32, 13)
+    self.key = addon.BuyKey.new(sniper, function() self.purchase() end)
+    self.keyButton = button(opportunity, "", 228, -113, 126, function() end, nil, nil, 32)
+    self.keySwitch = button(opportunity, "", 358, -113, 40, function() end, nil, nil, 32)
+    self.key:attach(self.keyButton, self.keySwitch)
     self.onMouseWheel = function(_, delta)
         if delta ~= 0 then buy() end
     end
@@ -163,7 +167,7 @@ function View.new(parent, sniper, session, widgets, palette)
     self.diagnostics:SetHeight(40)
     self.diagnostics:SetWordWrap(true)
     self.pending = text(opportunity, 14, -244, 380, "", 10, palette.orange)
-    text(opportunity, 14, -260, 380, "Scroll in this window to buy a found item. 56–60 armor: unverified.", 10, palette.muted)
+    text(opportunity, 14, -260, 380, "Scroll here or press the buy key to buy. Right-click removes the key.", 10, palette.muted)
     for _, section in ipairs({self.limits, self.filters}) do
         section.header:SetScript("OnClick", function()
             if self.budgetInput:HasFocus() then self.budgetInput:ClearFocus() end
@@ -197,6 +201,11 @@ function View:layout()
     self.opportunity:SetHeight(278)
     self.height = 79 - y + 306
     if self.onResize then self.onResize(self.height) end
+end
+
+-- Runs even while the window is hidden, so the key is always given back.
+function View:updateKey()
+    self.key:update()
 end
 
 -- Runs on every tab, because a found item can be bought from all of them. Returns the item on offer.
@@ -277,5 +286,6 @@ function View:render()
     for _, control in ipairs(self.addBudget) do control:SetShown(short == "budget") end
     self.pending:SetText(pending > 0 and (review and string.format("%d unconfirmed — click Review purchases", pending) or string.format("%d unconfirmed — review after stopping", pending)) or missed > 0 and string.format("%d missed — bought by someone else, budget returned", missed) or "")
     self.buy:SetEnabled(self:updateOffer() ~= nil)
+    self.key:render()
     self.buy:SetAlpha(self.buy:IsEnabled() and 1 or 0.45)
 end

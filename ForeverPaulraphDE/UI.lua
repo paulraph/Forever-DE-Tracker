@@ -358,6 +358,11 @@ function UI.new(scanner, db, addonName, sniper, session)
     self.nativeView = addon.SniperView.new(page(79), sniper, session, widgets, palette)
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", self.nativeView.onMouseWheel)
+    -- A window under the cursor can keep a mouse button from reaching its binding.
+    frame:SetScript("OnMouseDown", function(_, pressed)
+        local key = addon.BuyKey.active(db)
+        if sniper.running and key and addon.BuyKey.name(pressed) == key then self.nativeView.purchase() end
+    end)
     -- A found item, shown beside the title while another tab is open.
     local offer = button(frame, "", 352, -8, 362, function() self.nativeView.purchase() end, nil, "start", 36)
     offer:EnableMouseWheel(true)
@@ -430,6 +435,7 @@ function UI:renderOffer()
     offer.name:SetText(entry.name)
     offer.details:SetText(string.format("%s %s  |  %s", entry.group, model.entryBand(entry), model.money(entry.cost)))
     offer.profit:SetText("+" .. model.money(entry.revenue - entry.cost))
+    offer.hint:SetText(addon.BuyKey.active(self.db) and "Scroll, click or buy key" or "Scroll or click to buy")
     offer:Show()
     offer.skip:Show()
 end
@@ -499,6 +505,7 @@ function UI:renderRow(reagent, now, clock)
 end
 
 function UI:render()
+    self.nativeView:updateKey()
     if not self.frame:IsShown() then
         return
     end

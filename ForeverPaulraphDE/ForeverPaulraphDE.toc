@@ -17,6 +17,7 @@ Materials.lua
 SoundFocus.lua
 Sniper.lua
 ExportView.lua
+BuyKey.lua
 SniperView.lua
 SessionView.lua
 WatchView.lua

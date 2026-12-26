@@ -7,9 +7,11 @@ end
 addon.foreverForge = {detect = function() return false end, busy = function() return false end}
 local rendered = 0
 local function view(frame) return {frame = frame, height = 400, render = function() rendered = rendered + 1 end} end
-local bought, scrolled = 0, 0
+local bought, scrolled, keyUpdates = 0, 0, 0
+addon.BuyKey = {active = function(db) return db.buyKeyOn and db.buyKey or nil end, name = function(pressed) return pressed == "Button4" and "BUTTON4" or nil end}
 addon.SniperView = {new = function(frame, sniper)
     local native = view(frame)
+    native.updateKey = function() keyUpdates = keyUpdates + 1 end
     native.updateOffer = function() return sniper.candidate end
     native.purchase = function() bought = bought + 1 end
     native.onMouseWheel = function() scrolled = scrolled + 1 end
@@ -152,6 +154,19 @@ ui.offer.scripts.OnClick()
 ui.offer.scripts.OnMouseWheel(ui.offer, 1)
 ui.frame.scripts.OnMouseWheel(ui.frame, 1)
 assert(bought == 1 and scrolled == 3)
+-- A mouse button chosen as buy key also works over the window, only while the Sniper runs.
+db.buyKey = "BUTTON4"
+ui.frame.scripts.OnMouseDown(ui.frame, "Button4")
+assert(bought == 1)
+sniper.running = true
+ui.frame.scripts.OnMouseDown(ui.frame, "LeftButton")
+ui.frame.scripts.OnMouseDown(ui.frame, "Button4")
+assert(bought == 2)
+db.buyKeyOn = false
+ui.frame.scripts.OnMouseDown(ui.frame, "Button4")
+assert(bought == 2)
+db.buyKeyOn = true
+sniper.running, db.buyKey = false, nil
 sniper.candidate = nil
 ui:render()
 assert(not ui.offer:IsShown() and not ui.offer.skip:IsShown())
@@ -194,4 +209,8 @@ again.frame:Show()
 again.sniper.status = "AH closed"
 again.frame:Hide()
 assert(again.sniper.status == "AH closed")
+-- The buy key is still updated while the window is hidden, so that it is given back.
+keyUpdates = 0
+again:render()
+assert(keyUpdates == 1)
 print("PASS: closing the window ends the session; global, own % and own silver minimum profit per tier: locking, switching, display, saving and reloading")

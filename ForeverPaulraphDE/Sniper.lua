@@ -58,7 +58,7 @@ end
 function Sniper:offer(entry)
     self.candidate = entry
     if self:canBuy() then
-        self:playSound("alertSound")
+        self:alert("alertSound")
         self.log:offer(entry)
         self.session:report(entry)
     end
@@ -102,7 +102,7 @@ function Sniper:offerNext()
 end
 
 function Sniper:stop(message)
-    self.focus:restore()
+    self.focus:stop()
     if self.refreshing then self.scanner:stop() end
     self.refreshing = false
     if self.running then self.session:finish() end
@@ -122,6 +122,12 @@ end
 function Sniper:playSound(setting)
     local sound = model.sound(self.scanner.db, setting)
     if sound.id and PlaySound then pcall(PlaySound, SOUNDKIT and SOUNDKIT[sound.kit] or sound.id, "Master") end
+end
+
+-- For what needs the player: also flashes the game's taskbar icon, which only shows while tabbed out.
+function Sniper:alert(setting)
+    self:playSound(setting)
+    if FlashClientIcon then pcall(FlashClientIcon) end
 end
 
 function Sniper:nextSound(setting)
@@ -352,7 +358,7 @@ function Sniper:pause(reason, now)
     self.status = "PAUSED — not searching while ForeverForge is active"
     if now >= self.paused.alertAt then
         self.paused.alertAt = now + config.pauseRepeat
-        self:playSound("pauseSound")
+        self:alert("pauseSound")
     end
 end
 
@@ -407,7 +413,7 @@ function Sniper:checkMoney(now)
     self.status = short == "budget" and "OUT OF BUDGET — add gold to continue" or "NOT ENOUGH GOLD IN YOUR BAGS"
     if now >= self.paused.alertAt then
         self.paused.alertAt = now + config.pauseRepeat
-        self:playSound("pauseSound")
+        self:alert("pauseSound")
     end
     return true
 end

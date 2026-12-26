@@ -69,6 +69,8 @@ function model.initialize(saved)
     for _, level in ipairs(config.soundFocusLevels) do if level == db.soundFocus then focus = level end end
     db.soundFocus = focus
     for setting in pairs(config.soundDefaults) do db[setting] = model.sound(db, setting).key end
+    db.buyKey = type(db.buyKey) == "string" and db.buyKey ~= "" and #db.buyKey < 40 and db.buyKey or nil
+    db.buyKeyOn = db.buyKeyOn ~= false
     db.sniperTiers = type(db.sniperTiers) == "table" and db.sniperTiers or {}
     local old = oldMinProfit[db.minProfitVersion or db.minProfitChecked and 1 or 0]
     for _, formula in ipairs(config.formulas) do

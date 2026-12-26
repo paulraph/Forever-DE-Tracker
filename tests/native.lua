@@ -353,6 +353,9 @@ testTierFiltersAndLowGold()
 print("PASS: unknown item status, malformed metadata, low bag gold with higher threshold, six persistent tier filters and session recovery")
 
 local function testTierCheckboxes()
+    InCombatLockdown = function() return false end
+    ClearOverrideBindings = function() end
+    assert(loadfile(root .. "BuyKey.lua"))("ForeverPaulraphDE", addon)
     assert(loadfile(root .. "SniperView.lua"))("ForeverPaulraphDE", addon)
     local previousCreateFrame = CreateFrame
     local checks = {}
@@ -770,3 +773,124 @@ end
 
 testTierFromItemLevel()
 print("PASS: tier chosen by item level, saved high priority items and purchases corrected")
+
+-- The buy key is bound only while the Sniper runs, and one press buys once.
+local function testBuyKey()
+    local saved = {CreateFrame, C_Timer, UIParent, GetBindingText}
+    local bound, combat, held, timers, flashes = nil, false, "", {}, 0
+    CreateFrame = function()
+        return {scripts = {}, RegisterForClicks = function() end, SetScript = function(self, name, callback) self.scripts[name] = callback end}
+    end
+    C_Timer = {After = function(_, callback) timers[#timers + 1] = callback end}
+    InCombatLockdown = function() return combat end
+    ClearOverrideBindings = function() assert(not combat); bound = nil end
+    SetOverrideBindingClick = function(_, priority, key, name) assert(not combat and priority and name == "ForeverPaulraphDEBuyButton"); bound = key end
+    IsAltKeyDown = function() return held:find("ALT", 1, true) ~= nil end
+    IsControlKeyDown = function() return held:find("CTRL", 1, true) ~= nil end
+    IsShiftKeyDown = function() return held:find("SHIFT", 1, true) ~= nil end
+    local native, purchases = {running = false, scanner = {db = addon.model.initialize({buyKey = 5})}}, 0
+    local db = native.scanner.db
+    assert(db.buyKey == nil)
+    local key = addon.BuyKey.new(native, function() purchases = purchases + 1 end)
+    local control = {scripts = {}, RegisterForClicks = function() end, SetPropagateKeyboardInput = function() end}
+    function control:SetScript(name, callback) self.scripts[name] = callback end
+    function control:SetFDECaption(value) self.caption = value end
+    function control:SetFDEStyle(value) self.style = value end
+    function control:EnableKeyboard(value) self.keyboard = value end
+    local switch = {SetScript = function(self, _, callback) self.click = callback end, SetAlpha = function() end}
+    function switch:SetFDECaption(value) self.caption = value end
+    function switch:SetFDEStyle(value) self.style = value end
+    function switch:SetEnabled(value) self.enabled = value end
+    key:attach(control, switch)
+    assert(switch.enabled == false and switch.caption == "Off")
+    local click, press = control.scripts.OnClick, control.scripts.OnKeyDown
+    assert(control.caption == "Buy key: None" and not control.keyboard)
+    -- Keys are only read after a click, and a lone modifier waits for the rest.
+    press(control, "F")
+    assert(not db.buyKey)
+    click(control, "LeftButton")
+    assert(control.keyboard and control.caption == "Press a key...")
+    held = "CTRL SHIFT"
+    press(control, "LSHIFT")
+    assert(control.keyboard and not db.buyKey)
+    press(control, "F")
+    held = ""
+    assert(db.buyKey == "CTRL-SHIFT-F" and not control.keyboard and control.caption == "Buy key: CTRL-SHIFT-F" and not bound)
+    assert(addon.model.initialize(db).buyKey == "CTRL-SHIFT-F")
+    -- Escape, a left click and waiting too long keep the old key.
+    click(control, "LeftButton"); press(control, "ESCAPE")
+    assert(not control.keyboard)
+    click(control, "LeftButton"); click(control, "LeftButton")
+    assert(not control.keyboard)
+    click(control, "LeftButton")
+    timers[1]()
+    assert(control.keyboard)
+    timers[#timers]()
+    assert(not control.keyboard and db.buyKey == "CTRL-SHIFT-F")
+    -- Mouse buttons other than left and right.
+    click(control, "LeftButton"); click(control, "Button4")
+    assert(db.buyKey == "BUTTON4" and addon.BuyKey.name("MiddleButton") == "BUTTON3" and not addon.BuyKey.name("RightButton"))
+    -- Live only during a session.
+    key:update()
+    assert(not bound)
+    native.running = true
+    key:update(); key:render()
+    assert(bound == "BUTTON4" and control.style == "selected")
+    key.target.scripts.OnClick()
+    assert(purchases == 1)
+    -- Combat delays the change until it is over.
+    combat, native.running = true, false
+    key:update()
+    assert(bound == "BUTTON4")
+    click(control, "LeftButton")
+    assert(not control.keyboard)
+    combat = false
+    key:update()
+    assert(not bound)
+    -- Changing or removing the key during a session applies at once.
+    native.running = true
+    key:update()
+    click(control, "LeftButton"); press(control, "F9")
+    assert(bound == "F9")
+    -- Switched off, the key has its normal function during a session too, and is remembered.
+    assert(switch.enabled and switch.caption == "On")
+    switch.click()
+    assert(not bound and switch.caption == "Off" and db.buyKey == "F9" and control.caption == "Buy key: F9" and control.style == "normal")
+    key:update()
+    assert(not bound and addon.model.initialize(db).buyKeyOn == false)
+    switch.click()
+    assert(bound == "F9" and switch.caption == "On")
+    -- Choosing a new key switches it on.
+    switch.click()
+    click(control, "LeftButton"); press(control, "F10")
+    assert(bound == "F10" and db.buyKeyOn)
+    click(control, "RightButton")
+    assert(not bound and not db.buyKey and control.caption == "Buy key: None")
+
+    -- A find flashes the taskbar icon; the game stays audible in the background for the session only.
+    local cvars = {Sound_EnableSoundWhenGameIsInBG = "0", Sound_EnableMusic = "1"}
+    local previousGet, previousSet = GetCVar, SetCVar
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = value end
+    FlashClientIcon = function() flashes = flashes + 1 end
+    local market = addon.Scanner.new(addon.model.initialize({}))
+    market.opened = true
+    local real = addon.Sniper.new(market, addon.Session.new(market.db))
+    real:start()
+    assert(cvars.Sound_EnableSoundWhenGameIsInBG == "1" and cvars.Sound_EnableMusic == "1")
+    real.refreshAt = clock + 100
+    real:offer({id = 1, name = "x", group = "Armor", band = "46–50", cost = 1, revenue = 2})
+    assert(flashes == 1)
+    real:stop()
+    assert(cvars.Sound_EnableSoundWhenGameIsInBG == "0")
+    -- A volume preview while idle does not change it.
+    real:nextFocus()
+    assert(cvars.Sound_EnableSoundWhenGameIsInBG == "0" and cvars.Sound_EnableMusic == "0")
+    timers[#timers]()
+    assert(cvars.Sound_EnableMusic == "1")
+    GetCVar, SetCVar, FlashClientIcon = previousGet, previousSet, nil
+    CreateFrame, C_Timer, UIParent, GetBindingText = saved[1], saved[2], saved[3], saved[4]
+end
+
+testBuyKey()
+print("PASS: buy key only during a session, choosing and removing it, combat, taskbar flash and background sound")

@@ -4,7 +4,7 @@ local Focus = {}
 Focus.__index = Focus
 addon.SoundFocus = Focus
 
--- While active, mutes music and ambience and raises the volume. db.soundBefore keeps the player's own
+-- While the Sniper runs, keeps the game audible in the background. With a level chosen, also mutes music and ambience and raises the volume. db.soundBefore keeps the player's own
 -- values until they are restored, so a session that ended without restoring is repaired at the next login.
 function Focus.new(db)
     local self = setmetatable({db = db}, Focus)
@@ -20,16 +20,20 @@ end
 function Focus:apply()
     self:restore()
     local level = self.db.soundFocus
-    if level == 0 or not GetCVar or not SetCVar then return end
-    local master = read("Sound_MasterVolume")
-    local wanted = {
-        Sound_EnableMusic = 0,
-        Sound_EnableAmbience = 0,
-        Sound_EnableSFX = 1,
-        Sound_SFXVolume = 1,
-        -- Never quieter than the player's own volume.
-        Sound_MasterVolume = master and math.max(master, level),
-    }
+    if level == 0 and not self.active or not GetCVar or not SetCVar then return end
+    local wanted = {}
+    if level > 0 then
+        local master = read("Sound_MasterVolume")
+        wanted = {
+            Sound_EnableMusic = 0,
+            Sound_EnableAmbience = 0,
+            Sound_EnableSFX = 1,
+            Sound_SFXVolume = 1,
+            -- Never quieter than the player's own volume.
+            Sound_MasterVolume = master and math.max(master, level),
+        }
+    end
+    if self.active then wanted.Sound_EnableSoundWhenGameIsInBG = 1 end
     local before = {}
     self.db.soundBefore = before
     for name, value in pairs(wanted) do
@@ -71,5 +75,11 @@ end
 -- For the length of a Sniper session. Also ends a running preview, so its timer cannot restore too early.
 function Focus:start()
     self.preview = (self.preview or 0) + 1
+    self.active = true
     self:apply()
+end
+
+function Focus:stop()
+    self.active = false
+    self:restore()
 end

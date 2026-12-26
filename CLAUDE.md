@@ -39,6 +39,8 @@ Every file receives the private namespace via `local _, addon = ...` and attache
 
 A found item can be bought from every tab: `SniperView:updateOffer()` runs on each `UI:render()`, and the wheel and buttons only buy `view.offer`, the item last shown, never one that replaced it since. `UI:renderOffer()` shows it in the header on the other tabs.
 
+**Buy key (`BuyKey.lua`).** `db.buyKey` is an override binding on a hidden button, set only while `sniper.running` and `db.buyKeyOn` (use `BuyKey.active()`). Bindings cannot change in combat, so `UI:render()` calls `update()` every time, also while the window is hidden. It is player input like a click: never trigger it from code or a timer.
+
 After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
 
 **Out of money.** `checkMoney()` pauses when the budget or bag gold left is below `minimumFunds` of the lowest enabled maximum buyout; `sniper.paused.short` (`"budget"` or `"bags"`) tells this pause from a ForeverForge one, which takes precedence. It first waits for unanswered purchases, which may return their budget. `setBudget()` also changes `db.sessionBudget`, so Continue keeps the raised total.

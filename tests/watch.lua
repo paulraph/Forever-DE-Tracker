@@ -1,6 +1,6 @@
 -- Sniper query savings, consecutive listings, high priority items and reported profit.
 local addon = {}
-for _, name in ipairs({"Config", "Model", "Auction", "Scanner", "ForeverForge", "Session", "Watchlist", "Log", "Materials", "Sniper", "WatchView", "SellView"}) do
+for _, name in ipairs({"Config", "Model", "Auction", "Scanner", "ForeverForge", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper", "WatchView", "SellView"}) do
     assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
 end
 addon.foreverForge = {busy = function() return false end}

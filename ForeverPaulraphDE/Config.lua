@@ -55,6 +55,9 @@ addon.config = {
         { key = "abandon", name = "Abandon quest", kit = "IG_QUEST_LOG_ABANDON_QUEST", id = 846 },
         { key = "off", name = "Off" },
     },
+    -- Master volume while the Sniper runs with music and ambience muted. 0 changes nothing.
+    soundFocusLevels = { 0, 0.25, 0.5, 1 },
+    soundPreview = 2,
     -- Default sound per saved setting: an item is ready to buy, a purchase was confirmed, a purchase failed.
     soundDefaults = { alertSound = "whisper", buySound = "quest", missSound = "abandon" },
     reagents = {

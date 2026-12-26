@@ -1,6 +1,6 @@
 local addon = {}
 local root = "ForeverPaulraphDE/"
-for _, file in ipairs({"Config", "Model", "Auction", "Scanner", "Session", "Watchlist", "Log", "Materials", "Sniper"}) do assert(loadfile(root .. file .. ".lua"))("ForeverPaulraphDE", addon) end
+for _, file in ipairs({"Config", "Model", "Auction", "Scanner", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper"}) do assert(loadfile(root .. file .. ".lua"))("ForeverPaulraphDE", addon) end
 local clock = 100
 GetTime = function() return clock end
 time = function() return 1000 end
@@ -551,6 +551,75 @@ local function testAlertSound()
 end
 
 testAlertSound()
+
+local function testSoundFocus()
+    local previousGet, previousSet, previousTimer = GetCVar, SetCVar, C_Timer
+    local original = {Sound_EnableMusic = "1", Sound_EnableAmbience = "1", Sound_EnableSFX = "1", Sound_SFXVolume = "0.8", Sound_MasterVolume = "0.10000000149012"}
+    local cvars, timers = {}, {}
+    for name, value in pairs(original) do cvars[name] = value end
+    GetCVar = function(name) return cvars[name] end
+    SetCVar = function(name, value) cvars[name] = value end
+    C_Timer = {After = function(_, callback) timers[#timers + 1] = callback end}
+    local function restored()
+        for name, value in pairs(original) do
+            if math.abs(tonumber(cvars[name]) - tonumber(value)) > 0.0001 then return false end
+        end
+        return true
+    end
+    local db = addon.model.initialize({soundFocus = "loud"})
+    assert(db.soundFocus == 0)
+    local market = addon.Scanner.new(db)
+    market.opened = true
+    local native = addon.Sniper.new(market, addon.Session.new(db))
+    -- Off changes nothing.
+    native:start()
+    assert(native.running and restored())
+    native:stop()
+    -- Choosing a level while idle is only a preview.
+    native:nextFocus()
+    assert(db.soundFocus == 0.25 and cvars.Sound_EnableMusic == "0" and cvars.Sound_MasterVolume == "0.25")
+    timers[1]()
+    assert(restored() and not db.soundBefore)
+    -- A preview still running when the session starts must not end the focus.
+    native:nextFocus()
+    native:start()
+    timers[2]()
+    assert(db.soundFocus == 0.5 and cvars.Sound_MasterVolume == "0.5" and cvars.Sound_EnableAmbience == "0" and cvars.Sound_SFXVolume == "1")
+    -- Changing it during a session applies at once and keeps the original values.
+    native:nextFocus()
+    assert(db.soundFocus == 1 and cvars.Sound_MasterVolume == "1" and #timers == 2)
+    native:stop()
+    assert(restored())
+    -- What the player changes in the meantime is kept.
+    native:start()
+    cvars.Sound_MasterVolume = "0.3"
+    native:stop()
+    assert(cvars.Sound_MasterVolume == "0.3" and cvars.Sound_EnableMusic == "1")
+    cvars.Sound_MasterVolume = original.Sound_MasterVolume
+    -- Turning it off during a session restores, and a leftover is repaired at the next login.
+    native:start()
+    native:nextFocus()
+    assert(db.soundFocus == 0 and restored())
+    native:stop()
+    db.soundFocus = 0.5
+    native:start()
+    assert(not restored())
+    addon.SoundFocus.new(addon.model.initialize(db))
+    assert(restored())
+    native:stop()
+    -- Never quieter than the player's own volume; malformed saved values are ignored.
+    cvars.Sound_MasterVolume = "0.9"
+    native:start()
+    assert(cvars.Sound_MasterVolume == "0.9")
+    native:stop()
+    assert(cvars.Sound_MasterVolume == "0.9")
+    addon.SoundFocus.new({soundFocus = 0, soundBefore = {Sound_MasterVolume = "x"}})
+    addon.SoundFocus.new({soundFocus = 0, soundBefore = 5})
+    assert(cvars.Sound_MasterVolume == "0.9")
+    GetCVar, SetCVar, C_Timer = previousGet, previousSet, previousTimer
+end
+testSoundFocus()
+print("PASS: sound focus previews, applies while sniping and restores the player's settings")
 print("PASS: alert sound plays once per buyable opportunity, previews, turns off and is saved; confirmed purchases play their own")
 
 testTierCheckboxes()

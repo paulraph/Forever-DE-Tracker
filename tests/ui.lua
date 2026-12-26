@@ -1,6 +1,6 @@
 -- Loads the real UI against mocked widgets and checks that edited profit settings are saved.
 local addon = {}
-for _, name in ipairs({"Config", "Model", "Scanner", "Session", "Watchlist", "Log", "Materials", "Sniper", "UI"}) do
+for _, name in ipairs({"Config", "Model", "Scanner", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper", "UI"}) do
     addon.auction = addon.auction or {ready = function() return true end}
     assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
 end
@@ -154,4 +154,17 @@ assert(again:floorText(addon.config.formulas[4]):find("would earn 0g 23s", 1, tr
 local cap = addon.model.threshold(addon.config.formulas[4], reloaded, {}, time())
 assert(math.abs(cap - ((1.5 + .8 + .05) * 9500 - 1200)) < 0.001)
 assert(again.values[4]:GetText() == addon.model.money(cap))
-print("PASS: global, own % and own silver minimum profit per tier: locking, switching, display, saving and reloading")
+-- Closing the window ends the Sniper session; hiding the whole interface does not.
+again.sniper.scanner.opened = true
+again.sniper:start()
+assert(again.sniper.running)
+again.frame.scripts.OnHide(again.frame)
+assert(again.sniper.running)
+again.frame:Hide()
+assert(not again.sniper.running and again.sniper.status == "Window closed" and again.sniper.session:current().ended)
+-- An already stopped Sniper keeps its status.
+again.frame:Show()
+again.sniper.status = "AH closed"
+again.frame:Hide()
+assert(again.sniper.status == "AH closed")
+print("PASS: closing the window ends the session; global, own % and own silver minimum profit per tier: locking, switching, display, saving and reloading")

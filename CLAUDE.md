@@ -37,6 +37,8 @@ Every file receives the private namespace via `local _, addon = ...` and attache
 
 After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
 
+**Sound focus (`SoundFocus.lua`).** Changes the game's sound CVars while the Sniper runs. The player's values are kept in `db.soundBefore` until restored, on stop, logout or the next login; values the player changed in the meantime are left alone.
+
 **Search rounds.** The Sniper browses one tier per query (`nextTier()`), sorted by price, so one page usually covers everything within that tier's cap. `queued` remembers the price and tier each queued item was accepted for, so `outdated()` can drop it without a query. `deadEnds` holds items whose details could not be read and that had no offer. A `sweeps` count in the log (version 2 and later) is one round over all enabled tiers.
 
 **High priority items (`Watchlist.lua`).** `db.watch` stores confirmed purchases across sessions; `live` holds prices seen this session and is not saved. Every `watchInterval` the Sniper spends one regular query slot on them: a `SearchForItemKeys` batch, or a single item search when the batch is unavailable or went unanswered twice in a row. A batch replaces the browse results, so it waits (up to `watchRepeat`) for remaining pages.

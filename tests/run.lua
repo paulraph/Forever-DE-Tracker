@@ -261,7 +261,7 @@ print("PASS: whole-number input validation")
 
 local function testPurchaseReview()
     local addon = {}
-    for _, name in ipairs({"Config", "Model", "Session", "Watchlist", "Log", "Materials", "Sniper", "SessionView"}) do
+    for _, name in ipairs({"Config", "Model", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper", "SessionView"}) do
         assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
     end
     local now = 1000

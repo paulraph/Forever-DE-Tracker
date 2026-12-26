@@ -36,7 +36,7 @@ function Sniper.new(scanner, session)
     local materials = addon.Materials.new(scanner.db)
     scanner.onPrice = function(id, price) materials:record(id, price) end
     session.onPurchase = function(entry) watch:purchase(entry) end
-    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start to begin a buying session", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
+    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, focus = addon.SoundFocus.new(scanner.db), checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start to begin a buying session", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
 end
 
 -- result says what happened to the item on offer, for the session log.
@@ -96,6 +96,7 @@ function Sniper:offerNext()
 end
 
 function Sniper:stop(message)
+    self.focus:restore()
     if self.refreshing then self.scanner:stop() end
     self.refreshing = false
     if self.running then self.session:finish() end
@@ -121,6 +122,11 @@ function Sniper:nextSound(setting)
     local _, index = model.sound(self.scanner.db, setting)
     self.scanner.db[setting] = config.alertSounds[index % #config.alertSounds + 1].key
     self:playSound(setting)
+end
+
+function Sniper:nextFocus()
+    self.focus:next(self.running)
+    self:playSound("alertSound")
 end
 
 function Sniper:hasEnabledTier()
@@ -183,6 +189,7 @@ function Sniper:start()
     self.watch:reset()
     self.log:start()
     self.watchAt, self.watchIndex, self.watchSingle = GetTime(), 0, false
+    self.focus:start()
     self.status = "Searching equipment"
 end
 

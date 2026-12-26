@@ -95,6 +95,10 @@ function View.new(parent, sniper, session, widgets, palette)
         end, nil, nil, 20)
     end
     self.foundSound, self.boughtSound, self.missedSound = soundButton("alertSound", 14), soundButton("buySound", 143), soundButton("missSound", 272)
+    self.focus = button(opportunity, "", 14, 29, 384, function()
+        sniper:nextFocus()
+        self:render()
+    end, nil, nil, 20)
     self.item = text(opportunity, 14, -19, 380, "", 13, palette.gold)
     self.item:SetHeight(30)
     self.item:SetWordWrap(true)
@@ -161,9 +165,9 @@ function View:layout()
         y = y - 5
     end
     self.opportunity:ClearAllPoints()
-    self.opportunity:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, y - 4)
+    self.opportunity:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, y - 28)
     self.opportunity:SetHeight(278)
-    self.height = 79 - y + 282
+    self.height = 79 - y + 306
     if self.onResize then self.onResize(self.height) end
 end
 
@@ -182,6 +186,7 @@ function View:render()
     local notice = self.filterNoticeUntil and "  |  Changes applied" or ""
     self.filters.header:SetFDECaption((self.filters.expanded and "-  " or "+  ") .. self.filters.title .. notice)
     self.status:SetText(sniper.status)
+    self.focus:SetFDECaption(db.soundFocus == 0 and "Sound focus: Off" or string.format("Sound focus: no music, volume %d%% while sniping", db.soundFocus * 100))
     self.foundSound:SetFDECaption("Found: " .. addon.model.sound(db, "alertSound").name)
     self.boughtSound:SetFDECaption("Bought: " .. addon.model.sound(db, "buySound").name)
     self.missedSound:SetFDECaption("Missed: " .. addon.model.sound(db, "missSound").name)

@@ -141,7 +141,11 @@ function UI.new(scanner, db, addonName, sniper, session)
     self.market = market
     text(market, 14, -23, 380, "MARKET", 11, palette.gold)
     panel(frame, paneOffset + 7, -48, 1, marketHeight - 60, {0.25, 0.28, 0.32})
-    frame:SetScript("OnHide", function() self:commitFields() end)
+    frame:SetScript("OnHide", function()
+        self:commitFields()
+        -- Still "shown" when only the whole interface is hidden (Alt+Z): that does not end the session.
+        if sniper.running and not frame:IsShown() then sniper:stop("Window closed") end
+    end)
     self.status, self.progress = statusPanel(market, -49, 22)
     self.marketStart = button(market, "Scan prices", 14, -78, 163, function()
         if not sniper.running then scanner:start() end

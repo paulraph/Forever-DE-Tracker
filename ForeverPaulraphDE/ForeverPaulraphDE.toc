@@ -14,6 +14,7 @@ Session.lua
 Watchlist.lua
 Log.lua
 Materials.lua
+SoundFocus.lua
 Sniper.lua
 ExportView.lua
 SniperView.lua

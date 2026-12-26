@@ -52,6 +52,9 @@ function model.initialize(saved)
     db.scale = model.clamp(tonumber(db.scale) or 1, 0.65, 1.5)
     db.sessionBudget = math.floor(model.clamp(tonumber(db.sessionBudget) or 50, 1, 10000))
     db.refreshMinutes = math.floor(model.clamp(tonumber(db.refreshMinutes) or 2, 1, 30))
+    local focus = 0
+    for _, level in ipairs(config.soundFocusLevels) do if level == db.soundFocus then focus = level end end
+    db.soundFocus = focus
     for setting in pairs(config.soundDefaults) do db[setting] = model.sound(db, setting).key end
     db.sniperTiers = type(db.sniperTiers) == "table" and db.sniperTiers or {}
     local old = oldMinProfit[db.minProfitVersion or db.minProfitChecked and 1 or 0]

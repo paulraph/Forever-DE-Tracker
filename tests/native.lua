@@ -408,7 +408,7 @@ local function testTierCheckboxes()
     for _, check in ipairs(checks) do
         assert(check.checked and check.checkedTexture and check.width == 22 and check.height == 22)
     end
-    assert(view.start.width == view.stop.width and view.start.height > view.refresh.height)
+    assert(view.start.width == view.stop.width and view.start.width == view.continue.width and view.start.height > view.refresh.height)
     assert(view.buy.height > view.skip.height)
     session:start(50)
     native.candidate = {id = 1, name = "Test Sword", group = "Weapons", level = 53, cost = 10000, revenue = 12345}
@@ -619,6 +619,51 @@ local function testSoundFocus()
     GetCVar, SetCVar, C_Timer = previousGet, previousSet, previousTimer
 end
 testSoundFocus()
+
+local function testContinue()
+    local db = addon.model.initialize({sessionBudget = 10})
+    local market = addon.Scanner.new(db)
+    market.opened = true
+    local session = addon.Session.new(db)
+    local native = addon.Sniper.new(market, session)
+    assert(not session:continuable(10))
+    native:start(true)
+    assert(not native.running and native.status == "No session to continue")
+    native:start()
+    local first = session:current()
+    local function buy(id, cost, confirmed)
+        assert(session:reserve({id = id, key = {itemID = 1}, name = "Belt", group = "Armor", level = 46, cost = cost, revenue = cost + 100}))
+        if confirmed then assert(session:confirm(id)) end
+    end
+    buy(1, 60000, true)
+    buy(2, 10000)
+    native:stop()
+    assert(first.ended and session:available() == 0 and session:continuable(10) == 30000)
+    -- Continuing keeps the purchases, what is reserved and the totals.
+    native:start(true)
+    assert(native.running and session:current() == first and #db.nativeSessions == 1 and not first.ended)
+    assert(session:available() == 30000 and first.spent == 60000 and #first.purchases == 1 and #first.pending == 1)
+    native:stop()
+    -- The budget in the box is the new total. If it is already used, nothing changes.
+    db.sessionBudget = 7
+    native:start(true)
+    assert(not native.running and first.ended and first.budget == 100000 and native.status == "Budget already used — raise it to continue")
+    db.sessionBudget = 20
+    -- After a reload the last session can still be continued, and a late confirmation still counts.
+    local reloaded = addon.Session.new(db)
+    local again = addon.Sniper.new(market, reloaded)
+    again:start(true)
+    assert(again.running and reloaded:available() == 130000)
+    assert(reloaded:confirm(2) and reloaded:available() == 130000 and first.spent == 70000)
+    -- Repeating Continue while running does nothing, and starting anew keeps the old session.
+    again:start(true)
+    again:stop()
+    again:start()
+    assert(#db.nativeSessions == 2 and reloaded:available() == 200000 and first.ended and #first.purchases == 2)
+    again:stop()
+end
+testContinue()
+print("PASS: the last session continues with its purchases, reserved money and budget")
 print("PASS: sound focus previews, applies while sniping and restores the player's settings")
 print("PASS: alert sound plays once per buyable opportunity, previews, turns off and is saved; confirmed purchases play their own")
 

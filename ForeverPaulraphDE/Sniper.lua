@@ -36,7 +36,7 @@ function Sniper.new(scanner, session)
     local materials = addon.Materials.new(scanner.db)
     scanner.onPrice = function(id, price) materials:record(id, price) end
     session.onPurchase = function(entry) watch:purchase(entry) end
-    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, focus = addon.SoundFocus.new(scanner.db), checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start to begin a buying session", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
+    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, focus = addon.SoundFocus.new(scanner.db), checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start new or Continue to begin buying", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
 end
 
 -- result says what happened to the item on offer, for the session log.
@@ -164,13 +164,16 @@ function Sniper:recover(message)
     self.diagnostics = tostring(message)
 end
 
-function Sniper:start()
+-- resume continues the last session instead of starting a new one.
+function Sniper:start(resume)
     if self.running then return end
     if not self:hasEnabledTier() then self.status = "Select at least one equipment tier"; return end
     if not self.scanner.opened then self.status = "Open the Auction House"; return end
     if addon.foreverForge.busy() then self.status = "Stop ForeverForge first"; return end
     if select(2, self.scanner:getStatus()) then self.status = "Stop Market scanning first"; return end
-    local ok, err = self.session:start(self.scanner.db.sessionBudget)
+    local budget = self.scanner.db.sessionBudget
+    local ok, err
+    if resume then ok, err = self.session:continue(budget) else ok, err = self.session:start(budget) end
     if not ok then self.status = err; return end
     self.running, self.keys, self.index = true, {}, 1
     local oldest = 0

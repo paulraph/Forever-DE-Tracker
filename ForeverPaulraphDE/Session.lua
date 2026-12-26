@@ -26,16 +26,35 @@ function Session:current()
     return self.db.nativeSessions[1]
 end
 
+local function validBudget(gold)
+    return gold and gold >= 1 and gold <= 10000 and gold == math.floor(gold)
+end
+
 function Session:start(gold)
-    if not gold or gold < 1 or gold > 10000 or gold ~= math.floor(gold) then
-        return false, "Enter a budget of 1–10000 gold"
-    end
+    if not validBudget(gold) then return false, "Enter a budget of 1–10000 gold" end
     self:finish()
     table.insert(self.db.nativeSessions, 1, {budget = gold * 10000, started = time(), spent = 0, revenue = 0, reported = 0, reportedProfit = 0, purchases = {}, pending = {}})
     self.reportedIDs = {}
     for i = #self.db.nativeSessions, 21, -1 do
         if #self.db.nativeSessions[i].pending == 0 then table.remove(self.db.nativeSessions, i) end
     end
+    return true
+end
+
+-- What continuing the last session with this budget would leave to spend, or nil without a session.
+function Session:continuable(gold)
+    local current = self:current()
+    return current and math.max(0, gold * 10000 - current.spent - self:reserved(current)) or nil
+end
+
+-- Reopens the last session. gold is its new total budget, so earlier purchases count towards it.
+function Session:continue(gold)
+    if not validBudget(gold) then return false, "Enter a budget of 1–10000 gold" end
+    local left = self:continuable(gold)
+    if not left then return false, "No session to continue" end
+    if left <= 0 then return false, "Budget already used — raise it to continue" end
+    local current = self:current()
+    current.budget, current.ended = gold * 10000, nil
     return true
 end
 

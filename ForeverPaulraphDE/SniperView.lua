@@ -9,8 +9,14 @@ function View.new(parent, sniper, session, widgets, palette)
     self.status, self.progress = widgets.statusPanel(parent, 0, 36)
     self.status:SetHeight(25)
     self.status:SetWordWrap(true)
-    self.start = button(parent, "Start", 12, -45, 190, function() self.budgetInput:ClearFocus(); self.intervalInput:ClearFocus(); sniper:start() end, nil, "start", 34, 13)
-    self.stop = button(parent, "Stop", 208, -45, 190, function() sniper:stop() end, nil, "stop", 34, 13)
+    local function start(resume)
+        self.budgetInput:ClearFocus()
+        self.intervalInput:ClearFocus()
+        sniper:start(resume)
+    end
+    self.start = button(parent, "Start new", 12, -45, 126, function() start(false) end, nil, "start", 34, 13)
+    self.continue = button(parent, "Continue", 142, -45, 126, function() start(true) end, nil, "start", 34, 13)
+    self.stop = button(parent, "Stop", 272, -45, 126, function() sniper:stop() end, nil, "stop", 34, 13)
     local function refresh()
         local ok, err = pcall(sniper.refresh, sniper)
         if not ok then sniper:recover(err) end
@@ -53,7 +59,7 @@ function View.new(parent, sniper, session, widgets, palette)
     end
     self.budgetInput = setting(14, "sessionBudget", 10000)
     self.intervalInput = setting(214, "refreshMinutes", 30)
-    text(limits, 14, -52, 380, "Budget and refresh apply to the next session.", 10, palette.muted)
+    text(limits, 14, -52, 380, "Applies when you start. Continue counts what you already spent.", 10, palette.muted)
     local bands = {"46–50", "51–55", "56–60"}
     for column, band in ipairs(bands) do
         text(filters, 100 + (column - 1) * 99, -7, 92, band, 10, palette.muted, "CENTER")
@@ -197,14 +203,16 @@ function View:render()
     else
         self.progress:Hide()
     end
+    local left = not sniper.running and self.session:continuable(db.sessionBudget)
     self.start:SetEnabled(not sniper.running)
+    self.continue:SetEnabled(left ~= nil and left ~= false)
     if not sniper:hasEnabledTier() and not sniper.running then
         self.status:SetText("Select at least one equipment tier")
     end
     self.stop:SetEnabled(sniper.running == true)
     self.skip:SetEnabled(entry ~= nil and not sniper.refreshing)
     self.refresh:SetEnabled(sniper.running == true and not sniper.refreshing and not sniper.request and not entry)
-    for _, control in ipairs({self.start, self.stop, self.skip, self.refresh}) do control:SetAlpha(control:IsEnabled() and 1 or 0.45) end
+    for _, control in ipairs({self.start, self.continue, self.stop, self.skip, self.refresh}) do control:SetAlpha(control:IsEnabled() and 1 or 0.45) end
     if sniper.running then
         self.budgetInput:Disable()
         self.intervalInput:Disable()
@@ -218,7 +226,7 @@ function View:render()
     self.profit:SetText(entry and "Profit: " .. money(entry.revenue - entry.cost) or "")
     self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.band(entry.level) or "")
     self.tier:SetTextColor(unpack(entry and entry.group == "Armor" and {0.55, 0.75, 1} or {0.90, 0.74, 0.40}))
-    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or "Press Start to scan and begin a session."))
+    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
     local countdown = sniper.running and not sniper.refreshing and math.max(0, math.ceil((sniper.refreshAt or GetTime()) - GetTime()))
     local current = self.session:current()
     local pending = current and #current.pending or 0

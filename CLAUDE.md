@@ -68,3 +68,17 @@ The README's architecture table predates the built-in Sniper: it omits `Session.
 ## Releases
 
 Work happens on `develop`; `master` holds stable releases and is updated by pull request. To release, set `## Version` in `ForeverPaulraphDE/ForeverPaulraphDE.toc`, add a matching `## X.Y.Z` section to `CHANGELOG.md`, merge to `master`, then push an annotated `release/X.Y.Z` tag from there. The tag triggers publishing to GitHub Releases and CurseForge. The workflow fails if the tag and TOC version differ, the changelog section is empty, or the commit is not on `master`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as local markdown files under `.scratch/<feature-slug>/`, which is gitignored. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

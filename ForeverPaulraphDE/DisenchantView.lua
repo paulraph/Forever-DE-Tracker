@@ -21,7 +21,7 @@ local states = {
 }
 
 function View.new(parent, disenchanter, widgets, palette, otherKey)
-    local self = setmetatable({frame = parent, disenchanter = disenchanter, palette = palette, page = 1, index = 1, height = 520, rows = {}, materials = {}}, View)
+    local self = setmetatable({frame = parent, disenchanter = disenchanter, palette = palette, page = 1, index = 1, height = 545, rows = {}, materials = {}}, View)
     local text, button, data = widgets.text, widgets.button, disenchanter.data
     local bags, log = disenchanter.bags, disenchanter.log
     local function act(callback)
@@ -51,11 +51,20 @@ function View.new(parent, disenchanter, widgets, palette, otherKey)
     self.key:attach(button(parent, "", 14, -75, 318, function() end, nil, nil, 22), button(parent, "", 338, -75, 60, function() end, nil, nil, 22))
     self.salvager = button(parent, "", 14, -100, 190, act(function() data.needSalvager = not data.needSalvager end), nil, nil, 20)
     self.others = button(parent, "", 208, -100, 190, act(function() bags:setOthers(not data.others) end), nil, nil, 20)
-    self.heading = text(parent, 14, -129, 250, "", 10, palette.gold)
-    self.previous = button(parent, "<", 338, -125, 28, act(function() self.page = math.max(1, self.page - 1) end), nil, nil, 18)
-    self.next = button(parent, ">", 370, -125, 28, act(function() self.page = self.page + 1 end), nil, nil, 18)
+    self.waiting = text(parent, 14, -128, 326, "", 11, palette.price)
+    self.clear = button(parent, "Clear", 349, -124, 49, act(function() log:clearWaiting() end), nil, nil, 18)
+    self.clear:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(self.clear, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Start counting again")
+        GameTooltip:AddLine("For purchases you sold or kept. Items in your bags can still be disenchanted.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.clear:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.heading = text(parent, 14, -149, 250, "", 10, palette.gold)
+    self.previous = button(parent, "<", 338, -145, 28, act(function() self.page = math.max(1, self.page - 1) end), nil, nil, 18)
+    self.next = button(parent, ">", 370, -145, 28, act(function() self.page = self.page + 1 end), nil, nil, 18)
     for i = 1, pageSize do
-        local y = -146 - (i - 1) * 20
+        local y = -166 - (i - 1) * 20
         local row
         row = button(parent, "", 12, y, 386, act(function(_, pressed)
             if not row.item then return end
@@ -75,20 +84,20 @@ function View.new(parent, disenchanter, widgets, palette, otherKey)
         row.state = text(row, 220, -5, 160, "", 10, palette.muted, "RIGHT")
         self.rows[i] = row
     end
-    self.sessionHeading = text(parent, 14, -278, 190, "", 10, palette.gold)
-    button(parent, "Older", 208, -274, 46, act(function() self.index = math.min(math.max(1, #data.sessions), self.index + 1) end), nil, nil, 18)
-    button(parent, "Newer", 257, -274, 46, act(function() self.index = math.max(1, self.index - 1) end), nil, nil, 18)
-    button(parent, "Total", 306, -274, 40, act(function() self.index = self.index == 0 and 1 or 0 end), nil, nil, 18)
-    self.finish = button(parent, "End", 349, -274, 49, act(function() log:close() end), nil, nil, 18)
-    self.profit = text(parent, 14, -298, 380, "", 14, palette.green)
-    self.summary = text(parent, 14, -318, 380, "", 11, palette.price)
+    self.sessionHeading = text(parent, 14, -298, 190, "", 10, palette.gold)
+    button(parent, "Older", 208, -294, 46, act(function() self.index = math.min(math.max(1, #data.sessions), self.index + 1) end), nil, nil, 18)
+    button(parent, "Newer", 257, -294, 46, act(function() self.index = math.max(1, self.index - 1) end), nil, nil, 18)
+    button(parent, "Total", 306, -294, 40, act(function() self.index = self.index == 0 and 1 or 0 end), nil, nil, 18)
+    self.finish = button(parent, "End", 349, -294, 49, act(function() log:close() end), nil, nil, 18)
+    self.profit = text(parent, 14, -318, 380, "", 14, palette.green)
+    self.summary = text(parent, 14, -338, 380, "", 11, palette.price)
     self.summary:SetHeight(58)
     self.summary:SetWordWrap(true)
     for index, reagent in ipairs(config.reagents) do
         local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
-        self.materials[reagent.id] = text(parent, 14 + column * 194, -380 - line * 16, 190, "", 10, palette.muted)
+        self.materials[reagent.id] = text(parent, 14 + column * 194, -400 - line * 16, 190, "", 10, palette.muted)
     end
-    self.more = text(parent, 14, -428, 380, "", 10, palette.muted)
+    self.more = text(parent, 14, -448, 380, "", 10, palette.muted)
     -- Leaving the tab or closing the window must also put the secure button away.
     parent:SetScript("OnHide", function() self:update() end)
     return self
@@ -156,6 +165,11 @@ function View:render()
     local disenchanter, palette, money = self.disenchanter, self.palette, model.money
     local bags, data, target = disenchanter.bags, disenchanter.data, self.target
     local reason = reasons[self.why or "empty"]
+    local waiting, cost, entries = disenchanter.log:waiting()
+    local away = waiting
+    for _, item in ipairs(bags.items) do if item.purchase and entries[item.purchase] then away = away - 1 end end
+    self.waiting:SetText(waiting == 0 and "No purchases waiting" or string.format("Waiting: %d  |  %d in bags, %d in mail or bank  |  %s", waiting, waiting - away, away, money(cost)))
+    self.clear:SetShown(waiting > 0)
     self.tile:SetFDEStyle(target and "start" or (self.why == "salvager" or self.why == "combat") and "paused" or "normal")
     self.item:SetText(target and target.name or reason[1])
     self.item:SetTextColor(unpack(target and palette.gold or palette.muted))
@@ -166,7 +180,7 @@ function View:render()
         self.hint:SetText(string.format("%s to disenchant  |  Salvager %s", addon.KeyBinding.active(disenchanter.db, "disenchantKey") and "Click or press the key" or "Click",
             disenchanter.salvager() and "active" or "NOT active"))
     else
-        self.details:SetText(disenchanter.notice or reason[2])
+        self.details:SetText(disenchanter.notice or self.why == "empty" and away > 0 and string.format("%d of your purchases are not in your bags yet. Check the mail.", away) or reason[2])
         self.hint:SetText("")
     end
     self.skip:SetEnabled(target ~= nil)

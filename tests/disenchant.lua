@@ -249,6 +249,30 @@ do
     assert(#reloaded.data.sessions == 1 and reloaded.data.sessions[1].ended == 5 and reloaded.data.total.count == 0 and reloaded.data.needSalvager and not reloaded.data.others)
 end
 
+-- Purchases waiting to be disenchanted: only the last buying session from before the record began, then every new one.
+do
+    local db = {prices = {}, nativeSessions = {
+        {started = now - 100, purchases = {purchase(1, "Runecloth Belt", 2000, now - 90, 1), purchase(2, "Test Sword of Power", 3000, now - 80, 2)}},
+        {started = now - 900, purchases = {purchase(1, "Runecloth Belt", 1000, now - 890, 3)}}}}
+    local log = addon.DisenchantLog.new(db)
+    local count, cost = log:waiting()
+    assert(count == 2 and cost == 5000)
+    now = now + 50
+    table.insert(db.nativeSessions, 1, {started = now, purchases = {purchase(1, "Runecloth Belt", 2500, now, 4)}})
+    assert(addon.DisenchantLog.new(db):waiting() == 3) -- a later session does not move the start
+    log:record({id = 1, name = "Runecloth Belt", quality = 2, itemLevel = 53, class = 4, tier = "Armor46–50"}, {[11176] = 1}, true)
+    assert(log:waiting() == 2)
+    db.disenchant.never[2] = true
+    assert(log:waiting() == 1)
+    log:clearWaiting()
+    assert(log:waiting() == 0 and log:purchase(1, "Runecloth Belt")) -- still known when it turns up in the bags
+    now = now + 5
+    table.insert(db.nativeSessions[1].purchases, purchase(1, "Runecloth Belt", 2500, now, 5))
+    assert(log:waiting() == 1)
+    now = now + 31 * 86400
+    assert(log:waiting() == 0)
+end
+
 -- Disenchantry's results are taken over once, outside sessions and totals.
 do
     local tracker, db = ready()
@@ -294,6 +318,10 @@ do
     local secure = view.button.frame
     assert(secure.shown and secure.attributes.type == "spell" and secure.attributes.spell == "Disenchant" and secure.attributes["target-item"] == "0 1" and secure.attributes["target-slot"] == 1)
     assert(bound.F8 == "ForeverPaulraphDEDisenchantButton" and view.item.value == "Runecloth Belt" and view.rows[1].state.value:find("Ready, paid", 1, true) and not view.rows[3].shown)
+    table.insert(db.nativeSessions[1].purchases, purchase(2, "Test Sword of Power", 30000, now, 23))
+    db.disenchant.waitingFrom = 0
+    view:render()
+    assert(view.waiting.value:find("Waiting: 3  |  2 in bags, 1 in mail or bank", 1, true) and view.clear.shown)
     -- The buy key wins when it is the same key.
     buyKey = "F8"
     view:update()

@@ -13,6 +13,7 @@ local function tableOr(value) return type(value) == "table" and value or {} end
 --   items     lifetime results per item, [id:quality:itemLevel:class:salvager|normal]
 --   tiers     lifetime results per tier, [tier][salvager|normal] = {count, materials = {[id] = {total, hits, min, max}}}
 --   total     lifetime count, cost and materials of what this addon recorded
+--   waitingFrom  purchases since then that were not disenchanted yet are counted as waiting
 --   since     when this addon began recording; never = item ids the player does not want to disenchant
 function Log.new(db)
     local data = tableOr(db.disenchant)
@@ -32,9 +33,22 @@ function Log.new(db)
     data.total = total
     for _, field in ipairs({"count", "bought", "cost", "unread"}) do total[field] = tonumber(total[field]) or 0 end
     total.materials, total.boughtMaterials = tableOr(total.materials), tableOr(total.boughtMaterials)
+    data.waitingFrom = tonumber(data.waitingFrom) or Log.firstWaiting(db, data.since)
     data.needSalvager = data.needSalvager ~= false
     data.others = data.others == true
     return setmetatable({db = db, data = data}, Log)
+end
+
+-- Purchases from before this record began were never marked as disenchanted. Only those of the last buying session before it
+-- are assumed to be still waiting.
+function Log.firstWaiting(db, since)
+    local from
+    for _, session in ipairs(tableOr(db.nativeSessions)) do
+        if type(session.started) == "number" and session.started <= since and #tableOr(session.purchases) > 0 then
+            from = math.max(from or 0, session.started)
+        end
+    end
+    return from or since
 end
 
 local function add(store, key, materials, name)
@@ -118,6 +132,26 @@ function Log:purchase(id, name, taken)
         end
     end
     return best
+end
+
+-- Purchases not disenchanted yet: how many, what they cost, and the set of them. They are in the mail, bags or bank.
+function Log:waiting()
+    local count, cost, entries = 0, 0, {}
+    local from = math.max(self.data.waitingFrom, time() - settings.purchaseDays * 86400)
+    for _, session in ipairs(self.db.nativeSessions or {}) do
+        for _, entry in ipairs(session.purchases or {}) do
+            local id = type(entry.key) == "table" and entry.key.itemID
+            if not entry.disenchanted and (tonumber(entry.at) or 0) >= from and not (id and self.data.never[id]) then
+                count, cost, entries[entry] = count + 1, cost + entry.cost, true
+            end
+        end
+    end
+    return count, cost, entries
+end
+
+-- Starts counting again, for purchases that were sold or kept. They can still be disenchanted.
+function Log:clearWaiting()
+    self.data.waitingFrom = time() + 1
 end
 
 -- Records one disenchant. item is nil when it could not be identified, materials nil when the loot could not be read.

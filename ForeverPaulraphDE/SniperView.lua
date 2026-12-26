@@ -313,7 +313,8 @@ function View:render()
     local missed = current and #(current.failed or {}) or 0
     self.budget:SetText("Budget left: " .. money(self.session:available()) .. (countdown and string.format("  |  Refresh %d:%02d", math.floor(countdown / 60), countdown % 60) or ""))
     self.earned:SetText(current and string.format("Session profit: %s bought (%d)  |  %s found (%d)", money(current.revenue - current.spent), #current.purchases, money(current.reportedProfit or 0), current.reported or 0) or "")
-    self.funds:SetText("Bag gold: " .. money(GetMoney()))
+    local waiting = self.waiting and self.waiting() or 0
+    self.funds:SetText("Bag gold: " .. money(GetMoney()) .. (waiting > 0 and string.format("  |  %d bought %s waiting to be disenchanted", waiting, waiting == 1 and "item" or "items") or ""))
     local review = not sniper.running and pending > 0
     self.review:SetShown(review)
     self.refresh:SetShown(not review)

@@ -357,6 +357,7 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
         return view
     end
     self.nativeView = addon.SniperView.new(page(79), sniper, session, widgets, palette)
+    self.nativeView.waiting = function() return disenchanter.log:waiting() end
     frame:EnableMouseWheel(true)
     frame:SetScript("OnMouseWheel", self.nativeView.onMouseWheel)
     -- A window under the cursor can keep a mouse button from reaching its binding.

@@ -86,6 +86,8 @@ Open the **Disenchant** tab, or type `/prde de` anywhere in the game. Items the 
 
 Click an item in the list to add it or leave it out, and right-click it to never disenchant that item. **Other green items** also queues green equipment you did not buy with the Sniper. Soulbound, rare and epic items always need a click. **Only at Salvager** stops you from disenchanting without an [Arcane Salvager](https://www.wowhead.com/forever/item=279985/arcane-salvager) nearby, which would give fewer materials.
 
+**Waiting** counts the items you bought but have not disenchanted, and how many of them are not in your bags yet. The Sniper tab shows the number too. **Clear** starts the count again, for items you sold or kept.
+
 A session starts with the first disenchant and ends after 15 minutes without one, or with **End**. It shows the profit on bought items, all materials, and how the results compare with the average (luck). Disenchants cast without the addon are recorded too. Values use the last scanned prices after the Auction House fee.
 
 Coming from Disenchantry: log in once with both addons enabled, so that its results and blacklist are taken over. Then disable it.

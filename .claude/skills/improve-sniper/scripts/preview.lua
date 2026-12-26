@@ -40,6 +40,8 @@ db.profitPercent=8; db.sessionBudget=30; db.nativeSessions={{budget=300000,start
 local sc=addon.Scanner.new(db); local se=addon.Session.new(db); local tracker=addon.Disenchanter.new(db); local ui=addon.UI.new(sc,db,"x",addon.Sniper.new(sc,se),se,tracker); 
 local sniper, session = ui.sniper, db.nativeSessions[1]
 db.buyKey = "F9"
+tracker.data.waitingFrom = 0
+for i = 1, 23 do session.purchases[i] = {id = 500 + i, key = {itemID = 500 + i}, name = "Bought " .. i, group = "Armor", level = 48, cost = 13326, revenue = 15000, at = time() - 60} end
 sniper.running, sniper.refreshAt, sniper.status, session.ended = true, 60, "Searching", nil
 if state == "found" then
     sniper.status, sniper.candidate = "Opportunity ready", {name = "Swashbuckler's Gloves of Arcane Protection", group = "Armor", level = 46, cost = 9389, revenue = 10973}

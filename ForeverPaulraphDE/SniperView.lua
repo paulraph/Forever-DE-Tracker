@@ -4,7 +4,7 @@ View.__index = View
 addon.SniperView = View
 
 function View.new(parent, sniper, session, widgets, palette)
-    local self = setmetatable({frame = parent, sniper = sniper, session = session}, View)
+    local self = setmetatable({frame = parent, sniper = sniper, session = session, palette = palette}, View)
     local text, button = widgets.text, widgets.button
     self.status, self.progress = widgets.statusPanel(parent, 0, 36)
     self.status:SetHeight(25)
@@ -21,24 +21,11 @@ function View.new(parent, sniper, session, widgets, palette)
         local ok, err = pcall(sniper.refresh, sniper)
         if not ok then sniper:recover(err) end
     end
-    self.refresh = button(parent, "Refresh", 12, -85, 190, refresh)
-    self.review = button(parent, "Review purchases", 12, -85, 190, function()
+    self.refresh = button(parent, "Refresh", 12, -85, 386, refresh)
+    self.review = button(parent, "Review purchases", 12, -85, 386, function()
         if self.openSession then self.openSession() end
     end, nil, "selected")
     self.review:Hide()
-    self.skip = button(parent, "Skip", 208, -85, 190, function() sniper:skip() end)
-    -- Shown instead of Refresh and Skip while the Sniper waits for more budget.
-    self.addBudget = {}
-    for index, gold in ipairs(addon.config.budgetSteps) do
-        self.addBudget[index] = button(parent, "Add " .. gold .. "g", 12 + (index - 1) * 130, -85, 126, function()
-            sniper:addBudget(gold)
-            -- Set before the focus is lost, so that a number typed earlier is not applied as well.
-            self.budgetInput:SetText(tostring(sniper.scanner.db.sessionBudget))
-            self.budgetInput:ClearFocus()
-            self:render()
-        end, nil, "start")
-        self.addBudget[index]:Hide()
-    end
     local function section(title)
         local header = button(parent, title, 12, 0, 386, function() end)
         local body = CreateFrame("Frame", nil, parent)
@@ -125,16 +112,6 @@ function View.new(parent, sniper, session, widgets, palette)
         sniper:nextSound("pauseSound")
         self:render()
     end, nil, nil, 20)
-    self.item = text(opportunity, 14, -19, 380, "", 13, palette.gold)
-    self.item:SetHeight(30)
-    self.item:SetWordWrap(true)
-    self.profit = text(opportunity, 14, -51, 232, "", 20, palette.green)
-    self.profit:SetFont(STANDARD_TEXT_FONT, 20, "OUTLINE")
-    self.tier = text(opportunity, 246, -54, 150, "", 14, palette.gold, "RIGHT")
-    self.tier:SetFont(STANDARD_TEXT_FONT, 14, "OUTLINE")
-    self.details = text(opportunity, 14, -77, 380, "", 11, palette.muted)
-    self.details:SetHeight(30)
-    self.details:SetWordWrap(true)
     -- Buys only the item last shown, so a scroll never buys one that just replaced it.
     local function buy()
         if not self.offer or self.offer ~= sniper.candidate then return end
@@ -144,10 +121,44 @@ function View.new(parent, sniper, session, widgets, palette)
         end
     end
     self.purchase = buy
-    self.buy = button(opportunity, "Buy displayed item", 14, -113, 210, buy, nil, "start", 32, 13)
+    -- The tile shows what the Sniper found, or why there is nothing, and buys the found item when clicked.
+    local tile = button(opportunity, "", 14, -21, 318, buy, nil, "normal", 76)
+    self.buy = tile
+    self.item = text(tile, 12, -9, 180, "", 15, palette.gold)
+    self.item:SetHeight(36)
+    self.item:SetJustifyV("TOP")
+    self.item:SetWordWrap(true)
+    self.details = text(tile, 12, -56, 180, "", 11, palette.price)
+    self.message = text(tile, 12, -32, 294, "", 10, palette.muted)
+    self.message:SetHeight(38)
+    self.message:SetJustifyV("TOP")
+    self.message:SetWordWrap(true)
+    self.profit = text(tile, 186, -10, 120, "", 18, palette.green, "RIGHT")
+    self.profit:SetFont(STANDARD_TEXT_FONT, 18, "OUTLINE")
+    self.hint = text(tile, 176, -57, 130, "", 9, palette.muted, "RIGHT")
+    self.skip = button(opportunity, "Skip", 338, -21, 60, function()
+        sniper:skip()
+        self:render()
+    end, nil, nil, 76)
+    -- Shown under the tile while the Sniper waits for more budget. The rest then moves down.
+    self.addBudget = {}
+    for index, gold in ipairs(addon.config.budgetSteps) do
+        self.addBudget[index] = button(opportunity, "Add " .. gold .. "g", 14 + (index - 1) * 130, -103, 124, function()
+            sniper:addBudget(gold)
+            -- Set before the focus is lost, so that a number typed earlier is not applied as well.
+            self.budgetInput:SetText(tostring(sniper.scanner.db.sessionBudget))
+            self.budgetInput:ClearFocus()
+            self:render()
+        end, nil, "start", 24)
+        self.addBudget[index]:Hide()
+    end
+    local footer = CreateFrame("Frame", nil, opportunity)
+    footer:SetSize(410, 160)
+    self.footer = footer
+    self.purchase = buy
     self.key = addon.BuyKey.new(sniper, function() self.purchase() end)
-    self.keyButton = button(opportunity, "", 228, -113, 126, function() end, nil, nil, 32)
-    self.keySwitch = button(opportunity, "", 358, -113, 40, function() end, nil, nil, 32)
+    self.keyButton = button(footer, "", 14, 0, 318, function() end, nil, nil, 24)
+    self.keySwitch = button(footer, "", 338, 0, 60, function() end, nil, nil, 24)
     self.key:attach(self.keyButton, self.keySwitch)
     self.onMouseWheel = function(_, delta)
         if delta ~= 0 then buy() end
@@ -160,14 +171,14 @@ function View.new(parent, sniper, session, widgets, palette)
         end
     end
     bindWheel(parent)
-    self.earned = text(opportunity, 14, -153, 380, "", 11, palette.green)
-    self.budget = text(opportunity, 14, -169, 380, "", 11, palette.price)
-    self.funds = text(opportunity, 14, -183, 380, "", 10, palette.muted)
-    self.diagnostics = text(opportunity, 14, -198, 380, "", 10, palette.muted)
+    self.earned = text(footer, 14, -32, 380, "", 11, palette.green)
+    self.budget = text(footer, 14, -48, 380, "", 11, palette.price)
+    self.funds = text(footer, 14, -62, 380, "", 10, palette.muted)
+    self.diagnostics = text(footer, 14, -77, 380, "", 10, palette.muted)
     self.diagnostics:SetHeight(40)
     self.diagnostics:SetWordWrap(true)
-    self.pending = text(opportunity, 14, -244, 380, "", 10, palette.orange)
-    text(opportunity, 14, -260, 380, "Scroll here or press the buy key to buy. Right-click removes the key.", 10, palette.muted)
+    self.pending = text(footer, 14, -123, 380, "", 10, palette.orange)
+    text(footer, 14, -139, 380, "Scroll here or press the buy key to buy. Right-click removes the key.", 10, palette.muted)
     for _, section in ipairs({self.limits, self.filters}) do
         section.header:SetScript("OnClick", function()
             if self.budgetInput:HasFocus() then self.budgetInput:ClearFocus() end
@@ -198,8 +209,8 @@ function View:layout()
     end
     self.opportunity:ClearAllPoints()
     self.opportunity:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, y - 28)
-    self.opportunity:SetHeight(278)
-    self.height = 79 - y + 306
+    self.opportunity:SetHeight(290)
+    self.height = 79 - y + 318
     if self.onResize then self.onResize(self.height) end
 end
 
@@ -215,7 +226,7 @@ function View:updateOffer()
 end
 
 function View:render()
-    local sniper, entry = self.sniper, self.sniper.candidate
+    local sniper, entry, palette = self.sniper, self.sniper.candidate, self.palette
     local enabled = 0
     for _, formula in ipairs(addon.config.formulas) do
         if sniper:tierEnabled(formula.group, formula.level) then enabled = enabled + 1 end
@@ -257,21 +268,45 @@ function View:render()
     if sniper.running and short ~= "budget" then self.budgetInput:Disable() else self.budgetInput:Enable() end
     if sniper.running then self.intervalInput:Disable() else self.intervalInput:Enable() end
     self.diagnostics:SetText(not sniper.refreshing and sniper.diagnostics or "Prices refresh automatically. Stop other AH scanners.")
-    self.item:SetText(short == "budget" and "OUT OF BUDGET — ADD MORE GOLD?" or short and "NOT ENOUGH GOLD IN YOUR BAGS" or paused and "PAUSED FOR FOREVERFORGE" or entry and entry.name or "No opportunity ready")
-    self.item:SetTextColor(unpack(paused and {1, 0.55, 0.3} or {0.90, 0.74, 0.40}))
     local money = addon.model.money
-    local shortText
+    local title, message = "No opportunity ready", nil
     if short then
         local held = self.session:reserved(self.session:current())
-        shortText = string.format("%s left. Items worth buying cost about %s or more.\n", money(short == "budget" and self.session:remaining() or GetMoney()), money(paused.needed))
+        title = short == "budget" and "Out of budget — add more gold?" or "Not enough gold in your bags"
+        message = string.format("%s left. Items cost about %s or more.\n", money(short == "budget" and self.session:remaining() or GetMoney()), money(paused.needed))
             .. (short == "bags" and "Resumes by itself once you have more gold."
                 or held > 0 and money(held) .. " is held by unconfirmed purchases. Add gold or press Stop."
-                or "Add gold above or type a new total budget. Or press Stop.")
+                or "Add gold below or type a new total budget. Or press Stop.")
+    elseif paused then
+        local seconds = GetTime() - paused.at
+        title = "Paused for ForeverForge"
+        message = string.format("Not searching for %d:%02d: %s.\nResumes by itself once ForeverForge stops.", math.floor(seconds / 60), math.floor(seconds % 60), paused.reason)
+    elseif sniper.refreshing then
+        message = "Updating all six reagents before searching again."
+    elseif sniper.running then
+        message = "Waiting for a profitable listing."
+    elseif left then
+        message = string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left))
+    else
+        message = "Press Start new to scan and begin a session."
     end
-    self.profit:SetText(entry and "Profit: " .. money(entry.revenue - entry.cost) or "")
-    self.tier:SetText(entry and entry.group and entry.group:upper() .. " " .. addon.model.entryBand(entry) or "")
-    self.tier:SetTextColor(unpack(entry and entry.group == "Armor" and {0.55, 0.75, 1} or {0.90, 0.74, 0.40}))
-    self.details:SetText(entry and string.format("Required level %d\nBuyout: %s   Expected return: %s", entry.level, money(entry.cost), money(entry.revenue)) or shortText or paused and string.format("Not searching for %d:%02d: %s.\nResumes by itself once ForeverForge stops.", math.floor((GetTime() - paused.at) / 60), math.floor((GetTime() - paused.at) % 60), paused.reason) or (sniper.refreshing and "Updating all six reagents before searching again." or sniper.running and "Waiting for a profitable listing." or left and string.format("Start new: %s to spend.\nContinue the last session: %s left.", money(db.sessionBudget * 10000), money(left)) or "Press Start new to scan and begin a session."))
+    local offer = self:updateOffer()
+    self.buy:SetEnabled(offer ~= nil)
+    self.buy:SetFDEStyle(offer and "start" or paused and "paused" or "normal")
+    self.buy:SetWidth(paused and 384 or 318)
+    self.skip:SetShown(not paused)
+    -- A found item needs room for its profit on the right; messages use the full width.
+    self.item:SetWidth(entry and 172 or paused and 360 or 294)
+    self.item:SetText(entry and entry.name or title)
+    self.item:SetTextColor(unpack(entry and palette.gold or paused and palette.orange or palette.muted))
+    self.message:SetWidth(paused and 360 or 294)
+    self.message:SetText(entry and "" or message)
+    self.details:SetText(entry and string.format("%s %s  |  %s", entry.group or "", addon.model.entryBand(entry), money(entry.cost)) or "")
+    self.profit:SetText(entry and "+" .. money(entry.revenue - entry.cost) or "")
+    self.hint:SetText(offer and (addon.BuyKey.active(db) and "Scroll, click or buy key" or "Scroll or click to buy") or "")
+    for _, control in ipairs(self.addBudget) do control:SetShown(short == "budget") end
+    self.footer:ClearAllPoints()
+    self.footer:SetPoint("TOPLEFT", self.opportunity, "TOPLEFT", 0, short == "budget" and -133 or -103)
     local countdown = sniper.running and not sniper.refreshing and math.max(0, math.ceil((sniper.refreshAt or GetTime()) - GetTime()))
     local current = self.session:current()
     local pending = current and #current.pending or 0
@@ -281,11 +316,8 @@ function View:render()
     self.funds:SetText("Bag gold: " .. money(GetMoney()))
     local review = not sniper.running and pending > 0
     self.review:SetShown(review)
-    self.refresh:SetShown(not review and short ~= "budget")
-    self.skip:SetShown(short ~= "budget")
-    for _, control in ipairs(self.addBudget) do control:SetShown(short == "budget") end
+    self.refresh:SetShown(not review)
     self.pending:SetText(pending > 0 and (review and string.format("%d unconfirmed — click Review purchases", pending) or string.format("%d unconfirmed — review after stopping", pending)) or missed > 0 and string.format("%d missed — bought by someone else, budget returned", missed) or "")
-    self.buy:SetEnabled(self:updateOffer() ~= nil)
     self.key:render()
     self.buy:SetAlpha(self.buy:IsEnabled() and 1 or 0.45)
 end

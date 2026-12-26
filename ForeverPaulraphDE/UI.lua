@@ -16,6 +16,7 @@ local buttonStyles = {
     normal = {background = {0.14, 0.16, 0.19}, border = {0.25, 0.28, 0.32}, text = {0.71, 0.73, 0.79}},
     start = {background = {0.14, 0.22, 0.18}, border = {0.24, 0.39, 0.30}, text = {0.51, 0.81, 0.60}},
     stop = {background = {0.22, 0.15, 0.16}, border = {0.40, 0.26, 0.28}, text = {0.91, 0.59, 0.59}},
+    paused = {background = {0.22, 0.16, 0.12}, border = {0.50, 0.31, 0.18}, text = palette.orange},
     selected = {background = {0.26, 0.22, 0.13}, border = {0.56, 0.44, 0.25}, text = palette.gold},
 }
 local paneOffset, frameWidth, marketHeight = 396, 806, 530

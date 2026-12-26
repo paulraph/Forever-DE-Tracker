@@ -372,6 +372,7 @@ local function testTierCheckboxes()
             SetSize = function(self, width, height) self.width, self.height = width, height end,
             SetShown = function(self, shown) self.shown = shown end,
             SetFDECaption = function(self, caption) self.caption = caption end,
+            SetFDEStyle = function(self, style) self.style = style end,
             SetChecked = function(self, checked) self.checked = checked end,
             GetChecked = function(self) return self.checked end,
             SetText = function(self, text) self.text = text end,
@@ -401,7 +402,7 @@ local function testTierCheckboxes()
     local market = addon.Scanner.new(db)
     local session = addon.Session.new(db)
     local native = addon.Sniper.new(market, session)
-    local view = addon.SniperView.new(control(), native, session, widgets, {green = {1, 1, 1}, muted = {1, 1, 1}})
+    local view = addon.SniperView.new(control(), native, session, widgets, {green = {1, 1, 1}, muted = {1, 1, 1}, gold = {1, 1, 1}, orange = {1, 1, 1}, price = {1, 1, 1}})
     local expandedHeight = view.height
     view.filters.header.OnClick()
     assert(not view.filters.body.shown and view.height == expandedHeight - 78)
@@ -416,16 +417,19 @@ local function testTierCheckboxes()
         assert(check.checked and check.checkedTexture and check.width == 22 and check.height == 22)
     end
     assert(view.start.width == view.stop.width and view.start.width == view.continue.width and view.start.height > view.refresh.height)
-    assert(view.buy.height > view.skip.height)
+    assert(view.buy.height == view.skip.height and view.buy.height > view.start.height)
     session:start(50)
     native.candidate = {id = 1, name = "Test Sword", group = "Weapons", level = 53, cost = 10000, revenue = 12345}
     session:report(native.candidate)
     view:render()
-    assert(view.profit.text == "Profit: " .. addon.model.money(2345) and view.tier.text == "WEAPONS 51–55")
+    assert(view.item.text == "Test Sword" and view.message.text == "")
+    assert(view.profit.text == "+" .. addon.model.money(2345) and view.details.text == "Weapons 51–55  |  " .. addon.model.money(10000))
+    -- Shown, but it cannot be bought while the Sniper is stopped.
+    assert(view.buy.enabled == false and view.buy.style == "normal" and view.hint.text == "")
     assert(view.earned.text:find(addon.model.money(2345) .. " found (1)", 1, true))
     native.candidate = nil
     view:render()
-    assert(view.profit.text == "")
+    assert(view.profit.text == "" and view.details.text == "" and view.item.text == "No opportunity ready" and view.message.text ~= "")
     session:finish()
     for index, check in ipairs(checks) do
         check.checked = false
@@ -455,7 +459,7 @@ local function testTierCheckboxes()
     clock = clock + 1
     view:render()
     assert(not view.filters.header.caption:find("Changes applied", 1, true))
-    -- Out of budget: offers more gold in place of Refresh and Skip, and the budget box can be used.
+    -- Out of budget: offers more gold under the tile, in place of Skip, and the budget box can be used.
     session:start(50)
     native.scanner.db.sessionBudget = 50
     assert(view.skip.shown and not view.addBudget[1].shown)
@@ -463,8 +467,8 @@ local function testTierCheckboxes()
     view.budgetInput.Enable, view.budgetInput.Disable = function() boxEnabled = true end, function() boxEnabled = false end
     native.paused = {at = clock, alertAt = clock, short = "budget", needed = 9000}
     view:render()
-    assert(boxEnabled and not view.skip.shown and not view.refresh.shown and view.addBudget[1].shown)
-    assert(view.item.text:find("OUT OF BUDGET", 1, true) and view.details.text:find("Add gold above", 1, true))
+    assert(boxEnabled and not view.skip.shown and view.addBudget[1].shown and view.buy.style == "paused")
+    assert(view.item.text:find("Out of budget", 1, true) and view.message.text:find("Add gold below", 1, true))
     view.budgetInput.text = "70"
     view.addBudget[2].OnClick()
     assert(session:current().budget == 750000 and db.sessionBudget == 75 and view.budgetInput.text == "75")
@@ -473,11 +477,18 @@ local function testTierCheckboxes()
     assert(session:current().budget == 900000 and db.sessionBudget == 90)
     session:reserve({id = 5, cost = 100, revenue = 200})
     view:render()
-    assert(view.details.text:find("held by unconfirmed", 1, true))
+    assert(view.message.text:find("held by unconfirmed", 1, true))
     native.paused.short = "bags"
     view:render()
-    assert(not boxEnabled and view.skip.shown and not view.addBudget[1].shown and view.item.text:find("BAGS", 1, true))
+    assert(not boxEnabled and not view.skip.shown and not view.addBudget[1].shown and view.item.text:find("in your bags", 1, true))
+    native.paused = {at = clock - 65, reason = "its sniper is running"}
+    view:render()
+    assert(view.item.text == "Paused for ForeverForge" and view.message.text:find("1:05: its sniper is running", 1, true))
     native.paused = nil
+    native.refreshAt, native.candidate = clock + 100, {id = 2, name = "Test Sword", group = "Weapons", level = 53, cost = 10000, revenue = 12345}
+    view:render()
+    assert(view.buy.enabled and view.buy.style == "start" and view.hint.text ~= "" and view.skip.shown)
+    native.candidate = nil
     -- Not while searching.
     view.budgetInput.text = "95"
     view.budgetInput.OnEditFocusLost(view.budgetInput)

@@ -1,5 +1,5 @@
 local addonName, addon = ...
-local scanner, ui, sniper, session
+local scanner, ui, sniper, session, disenchanter
 local auctionOpen = false
 local events = CreateFrame("Frame")
 local eventNames = {
@@ -19,6 +19,14 @@ local eventNames = {
 
 for _, event in ipairs(eventNames) do events:RegisterEvent(event) end
 
+local disenchantEvents = CreateFrame("Frame")
+for _, event in ipairs(addon.Disenchanter.events) do disenchantEvents:RegisterEvent(event) end
+disenchantEvents:SetScript("OnEvent", function(_, ...)
+    if not disenchanter then return end
+    disenchanter:onEvent(...)
+    ui:render()
+end)
+
 events:SetScript("OnEvent", function(_, event, argument)
     if event == "ADDON_LOADED" then
         if argument ~= addonName then
@@ -28,7 +36,9 @@ events:SetScript("OnEvent", function(_, event, argument)
         scanner = addon.Scanner.new(ForeverPaulraphDEDB)
         session = addon.Session.new(ForeverPaulraphDEDB)
         sniper = addon.Sniper.new(scanner, session)
-        ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session)
+        disenchanter = addon.Disenchanter.new(ForeverPaulraphDEDB)
+        disenchanter.log:import(DisenchantryDB)
+        ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session, disenchanter)
         ui.frame:Hide()
         ui:render()
         events:UnregisterEvent("ADDON_LOADED")
@@ -42,6 +52,7 @@ events:SetScript("OnEvent", function(_, event, argument)
             end
             local ok, err = pcall(sniper.tick, sniper)
             if not ok then sniper:recover(err) end
+            disenchanter:tick()
             ui:render()
         end)
         return
@@ -62,7 +73,8 @@ events:SetScript("OnEvent", function(_, event, argument)
         auctionOpen = false
         scanner:setAuctionOpen(false)
         sniper:stop("AH closed")
-        ui.frame:Hide()
+        -- Disenchanting goes on away from the Auction House.
+        if not ui.disenchantView.frame:IsShown() then ui.frame:Hide() end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         sniper:confirm(argument)
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
@@ -87,7 +99,12 @@ SlashCmdList.FOREVERPAULRAPHDE = function(message)
         return
     end
     local command = message:match("^%s*(%S+)")
-    if not auctionOpen and command ~= "debug" and command ~= "stop" then
+    if command == "de" or not auctionOpen and not command and not ui.frame:IsShown() then
+        ui.frame:Show()
+        ui.openDisenchant()
+        return
+    end
+    if not auctionOpen and command and command ~= "debug" and command ~= "stop" then
         return
     end
     if command == "start" then

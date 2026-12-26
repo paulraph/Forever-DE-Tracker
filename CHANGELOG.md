@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a Disenchant tab, which replaces Disenchantry for disenchanting. It lists the equipment in your bags and disenchants the next item on a click or a key of your choice. Type `/prde de` to open it anywhere.
+- Queue only items the Sniper bought. Other green items can be switched on; soulbound, rare and epic items always need a click. Right-click an item to never disenchant it.
+- Hold back disenchanting while no Arcane Salvager is nearby, unless switched off.
+- Record every disenchant, also when cast without the addon: item, materials, what you paid and whether the Salvager was active. See profit, materials and luck per session and in total.
+- Take over the results and blacklist saved by Disenchantry, once, if it is enabled at the first login.
 - Rename the fork to Forever Paulraph DE, with its own folder, saved settings, ForeverForge targets and `/prde` command, so it does not overwrite the original Forever DE. Settings from the original are not imported.
 - Show market values and maximum buyouts beside the Sniper in one wider window; tabs now switch only the right side.
 - Play a sound when an item is ready to buy. Choose Whisper (default), Ready check, Raid warning, Coins, Quest complete, Abandon quest or Off in the Sniper; the choice is saved.

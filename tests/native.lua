@@ -355,6 +355,7 @@ print("PASS: unknown item status, malformed metadata, low bag gold with higher t
 local function testTierCheckboxes()
     InCombatLockdown = function() return false end
     ClearOverrideBindings = function() end
+    assert(loadfile(root .. "KeyBinding.lua"))("ForeverPaulraphDE", addon)
     assert(loadfile(root .. "BuyKey.lua"))("ForeverPaulraphDE", addon)
     assert(loadfile(root .. "SniperView.lua"))("ForeverPaulraphDE", addon)
     local previousCreateFrame = CreateFrame

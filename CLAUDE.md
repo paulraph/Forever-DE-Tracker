@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Forever Paulraph DE is a fork of Findaa's Forever DE, a World of Warcraft: Forever addon (Lua 5.1, no libraries, no build step). It scans Auction House prices for six enchanting reagents, derives maximum buyout prices for equipment worth disenchanting, and has a built-in "Sniper" that finds such equipment for the player to buy. The addon itself is `ForeverPaulraphDE/`.
+Forever Paulraph DE is a fork of Findaa's Forever DE, a World of Warcraft: Forever addon (Lua 5.1, no libraries, no build step). It scans Auction House prices for six enchanting reagents, derives maximum buyout prices for equipment worth disenchanting, has a built-in "Sniper" that finds such equipment for the player to buy, and a Disenchant tab that disenchants it and records what came out. The addon itself is `ForeverPaulraphDE/`.
 
 ## Commands
 
@@ -10,7 +10,7 @@ Run everything from the repository root; tests load modules by relative path.
 
 ```sh
 bash scripts/validate.sh    # what CI runs: luac5.1 syntax check, TOC file check, tests
-lua5.1 tests/run.lua        # all tests (also loads tests/native.lua, tests/watch.lua and tests/ui.lua)
+lua5.1 tests/run.lua        # all tests (also loads tests/native.lua, tests/watch.lua, tests/disenchant.lua and tests/ui.lua)
 lua5.1 tests/native.lua     # Sniper/Session/SniperView tests only
 ```
 
@@ -18,11 +18,16 @@ Without Lua 5.1 installed, Neovim's LuaJIT runs the tests: `nvim --clean -l test
 
 There is no test framework or per-test filter: tests are plain `assert`s in sequential `local function testX()` blocks, and the first failure aborts the run. The files mock WoW globals (`C_AuctionHouse`, `GetTime`, `time`, `CreateFrame`, ...) and share that global state, so order matters. `tests/ui.lua` loads `UI.lua` with mocked widgets, so layout still needs checking in-game; `ForeverPaulraphDE.lua` is not loaded by any test.
 
+## Installing in the game
+
+- When a change to the addon is finished and the tests pass, always propose to install it: copy `ForeverPaulraphDE/*` to `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/ForeverPaulraphDE`, then compare the folders with `diff -r` (only `LICENSE` is extra there).
+- It can be installed while WoW runs. The user then types `/reload`, also when files were added. Never propose closing or restarting the game.
+
 ## Architecture
 
 Every file receives the private namespace via `local _, addon = ...` and attaches its module to it. Load order is the TOC order, and modules capture dependencies such as `addon.config` at load time. A new file must be added to `ForeverPaulraphDE.toc`, which also drives release packaging (file names must match `^[A-Za-z]+\.lua$`).
 
-`ForeverPaulraphDE.lua` wires everything together: it creates the objects on `ADDON_LOADED`, runs a 0.25s ticker that calls `scanner:tick()` / `sniper:tick()` and then `ui:render()`, and routes AH events. Views are polled: `render()` re-reads state every tick, and only visible views are rendered. The market is always visible on the left; tabs switch the right pane (Sniper, Session, High prio, Sell, Export).
+`ForeverPaulraphDE.lua` wires everything together: it creates the objects on `ADDON_LOADED`, runs a 0.25s ticker that calls `scanner:tick()` / `sniper:tick()` and then `ui:render()`, and routes AH events. Views are polled: `render()` re-reads state every tick, and only visible views are rendered. The market is always visible on the left; tabs switch the right pane (Sniper, Session, High prio, Sell, Disenchant, Export).
 
 **One AH query stream, three possible owners.** The Scanner, the Sniper and the external ForeverForge addon must never query at once:
 - While `sniper.running`, the main ticker does not tick the scanner. For its periodic price refresh, the Sniper sets `refreshing`, starts the scanner in `once` mode and ticks it itself. Result events go to the scanner during a refresh and to the Sniper otherwise.
@@ -39,7 +44,7 @@ Every file receives the private namespace via `local _, addon = ...` and attache
 
 A found item can be bought from every tab: `SniperView:updateOffer()` runs on each `UI:render()`, and the wheel and buttons only buy `view.offer`, the item last shown, never one that replaced it since. `UI:renderOffer()` shows it in the header on the other tabs.
 
-**Buy key (`BuyKey.lua`).** `db.buyKey` is an override binding on a hidden button, set only while `sniper.running` and `db.buyKeyOn` (use `BuyKey.active()`). Bindings cannot change in combat, so `UI:render()` calls `update()` every time, also while the window is hidden. It is player input like a click: never trigger it from code or a timer.
+**Buy key (`BuyKey.lua`).** `KeyBinding.lua` is the shared part for the buy key and the disenchant key. `db.buyKey` is an override binding on a hidden button, set only while `sniper.running` and `db.buyKeyOn` (use `BuyKey.active()`). Bindings cannot change in combat, so `UI:render()` calls `update()` every time, also while the window is hidden. It is player input like a click: never trigger it from code or a timer.
 
 After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
 
@@ -54,6 +59,12 @@ After a purchase, the item's other loaded listings (`sniper.listings`) are offer
 **High priority items (`Watchlist.lua`).** `db.watch` stores confirmed purchases across sessions; `live` holds prices seen this session and is not saved. Every `watchInterval` the Sniper spends one regular query slot on them: a `SearchForItemKeys` batch, or a single item search when the batch is unavailable or went unanswered twice in a row. A batch replaces the browse results, so it waits (up to `watchRepeat`) for remaining pages.
 
 **Session log (`Log.lua`).** `db.sniperLog` keeps the last 20 Sniper sessions (settings, reagent prices, caps, price floors per tier, offers with outcomes, query times) for tuning. Pass a result to `clearCandidate()` whenever an offer ends, or the log loses its outcome.
+
+**Disenchanting.** Independent of the Auction House and the Sniper; it has its own event frame in `ForeverPaulraphDE.lua`. `/prde de` opens it anywhere, and the window stays open on this tab when the Auction House closes.
+- `Bags.lua` lists what can be disenchanted. Only items matched to a Sniper purchase are queued by themselves; other green items need `db.disenchant.others` or a click, soulbound, rare and epic ones always a click. Disenchanting cannot be undone: keep it that way.
+- `Disenchanter.lua` follows a cast from `UNIT_SPELLCAST_SENT` to its loot, by cast id. The item comes from the click, or from `ITEM_LOCK_CHANGED` when it was cast without the addon's button. Loot may arrive before the success event. Nothing is dropped: an unknown item or unreadable loot is still recorded, but kept out of yields and profit.
+- `DisenchantLog.lua` saves `db.disenchant`: sessions (closed by `idle` seconds without a disenchant), lifetime results per item and per tier (with and without the Salvager apart), and totals. `purchase()` links a result to the latest matching purchase and marks it with `entry.disenchanted`; `auction` in the log is that purchase's id. Results are valued at the last scanned prices. `import()` takes over Disenchantry's results once, into items and tiers only.
+- `DisenchantButton.lua` is the only secure frame. It is a child of `UIParent` laid over the tile, because inside the window it would make the window protected in combat. `DisenchantView:update()` runs on every `UI:render()`, also while hidden, to arm it or put it away.
 
 **Sell or hold (`Materials.lua`).** `db.priceDays[id][day]` keeps daily averages of complete reagent scans (UTC days). `advice()` compares the last price with them. Recorded purchase revenue is never changed; `worth()` revalues purchases at the last scanned prices. Missing days are filled from ForeverForge through `foreverForge.dailyPrices()`, which is read-only and checks the data shape instead of the version.
 

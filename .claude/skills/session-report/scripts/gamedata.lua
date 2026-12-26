@@ -39,7 +39,7 @@ end
 -- The addon's own pricing modules, so this math cannot drift from the game.
 function M.modules()
     local addon = {}
-    for _, name in ipairs({"Config", "Model", "Materials"}) do
+    for _, name in ipairs({"Config", "Model", "Materials", "DisenchantLog"}) do
         assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"), "run this from the repository root")("ForeverPaulraphDE", addon)
     end
     return addon
@@ -82,6 +82,21 @@ function M.bands(forge)
             for id, amounts in pairs(band.r or {}) do materials[tonumber(id)] = {hits = amounts.hits, sum = amounts.sum} end
             result[tier] = result[tier] or {}
             result[tier][salvager == ":s" and "salvager" or "normal"] = {count = band.n or 0, materials = materials}
+        end
+    end
+    return result
+end
+
+-- The same shape from the addon's own record (db.disenchant.tiers), which includes results taken over from Disenchantry.
+function M.ownBands(db)
+    local result
+    for tier, kinds in pairs(db.disenchant and db.disenchant.tiers or {}) do
+        for kind, sample in pairs(kinds) do
+            local materials = {}
+            for id, amounts in pairs(sample.materials) do materials[id] = {hits = amounts.hits, sum = amounts.total} end
+            result = result or {}
+            result[tier] = result[tier] or {}
+            result[tier][kind] = {count = sample.count, materials = materials}
         end
     end
     return result

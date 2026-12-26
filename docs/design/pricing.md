@@ -69,6 +69,8 @@ Net revenue from the recorded armor 46–50 quantities is within 1% of the confi
 
 At 56–60, the data shipped with Mastercraft (118 armor disenchants without the Salvager) gives Greater Eternal Essence 22% of the time, 2–3 each, average 2.65. Disenchantry's table also says 2–3. The config assumed 1–3 until this was corrected.
 
+The addon now keeps its own record (`db.disenchant.tiers`), which began with 869 results taken over from Disenchantry. `improve-sniper`'s `evidence.lua` compares it with the config.
+
 ## Sample numbers
 
 At the sample prices in `tests/run.lua` (Dream Dust 29s, Illusion Dust 18s, Lesser Essence 1g40s, Greater Essence 4g14s, Small Shard 1g44s, Large Shard 2g71s), in silver. These are test prices, not current market prices.

@@ -32,6 +32,7 @@ end
 local files = data.find()
 local db = model.initialize(data.load(files.addon).ForeverPaulraphDEDB)
 local materials = addon.Materials.new(db)
+local log = addon.DisenchantLog.new(db)
 local at = data.modified(files.addon)
 
 local reagents = {}
@@ -73,6 +74,9 @@ if folder and at <= since then
 end
 local priced = math.huge
 for id in pairs(reagents) do priced = math.min(priced, db.prices[id] and db.prices[id].at or 0) end
+-- The addon's own disenchant record links each result to its purchase. It is used when it covers the whole period.
+local own = log.data.since <= since
+print("  disenchants from: " .. (own and "the addon's own record" or "ForeverForge and Disenchantry, because the addon's own record starts " .. (log.data.since < os.time() - 60 and clock(log.data.since) or "with its next version")))
 print("  prices: " .. (priced > 0 and "scanned " .. clock(priced) or "INCOMPLETE, values below are too low"))
 
 -- Purchases ------------------------------------------------------------------------------------------------
@@ -81,6 +85,11 @@ local known = {}
 for _, session in ipairs(before.db and before.db.nativeSessions or {}) do
     for _, entry in ipairs(session.purchases or {}) do if entry.id then known[entry.id] = true end end
 end
+local results = {}
+for _, session in ipairs(log.data.sessions) do
+    for _, entry in ipairs(session.entries) do if entry.auction and not entry.unread then results[entry.auction] = entry end end
+end
+local isNew = {}
 local items, total = {}, {count = 0, cost = 0, predicted = 0, now = 0}
 local function item(id, name)
     items[id] = items[id] or {id = id, name = name, bought = 0, cost = 0, predicted = 0, now = 0, done = 0, value = 0, expected = 0}
@@ -95,6 +104,9 @@ for i = #db.nativeSessions, 1, -1 do
             local tier = entry.group .. model.entryBand(entry)
             local row = item(type(entry.key) == "table" and entry.key.itemID or entry.name, entry.name)
             row.tier = tier
+            isNew[entry.id] = true
+            local result = own and results[entry.id]
+            if result then row.matched, row.got = (row.matched or 0) + 1, (row.got or 0) + log:value(result.materials) end
             row.bought, row.cost, row.predicted, row.now = row.bought + 1, row.cost + entry.cost, row.predicted + entry.revenue, row.now + net[tier]
             count, cost, revenue = count + 1, cost + entry.cost, revenue + entry.revenue
         end
@@ -112,9 +124,34 @@ end
 
 -- Disenchants ----------------------------------------------------------------------------------------------
 local de = files.disenchantry and data.load(files.disenchantry).DisenchantryDB
-local measured = de and before.de
+local measured = own or de and before.de
 local gained, recorded, counted, recordedValue, gainedValue = {}, 0, 0, 0, 0
-if measured then
+local carried, extraOwn, unread, bare = {count = 0, cost = 0, value = 0}, {count = 0, value = 0, names = {}}, 0, 0
+if own then
+    for _, session in ipairs(log.data.sessions) do
+        for _, entry in ipairs(session.entries) do
+            if entry.at > since then
+                local value = log:value(entry.materials)
+                if not entry.salvager then bare = bare + 1 end
+                if entry.unread then
+                    unread = unread + 1
+                else
+                    counted, gainedValue = counted + 1, gainedValue + value
+                    for id, amount in pairs(entry.materials) do gained[id] = (gained[id] or 0) + amount end
+                    if entry.id then
+                        recorded, recordedValue = recorded + 1, recordedValue + value
+                        if not entry.auction then
+                            extraOwn.count, extraOwn.value = extraOwn.count + 1, extraOwn.value + value
+                            extraOwn.names[entry.name] = (extraOwn.names[entry.name] or 0) + 1
+                        elseif not isNew[entry.auction] then
+                            carried.count, carried.cost, carried.value = carried.count + 1, carried.cost + entry.cost, carried.value + value
+                        end
+                    end
+                end
+            end
+        end
+    end
+elseif measured then
     local function samples(source) return source.disenchantSamples or {} end
     local names = {}
     for id, character in pairs(de.statistics and de.statistics.characters or {}) do
@@ -147,21 +184,24 @@ if measured then
     end
 end
 
-for reagent, amount in pairs(gained) do gainedValue = gainedValue + (price[reagent] or 0) * keep * amount end
+if not own then
+    for reagent, amount in pairs(gained) do gainedValue = gainedValue + (price[reagent] or 0) * keep * amount end
+end
 
 -- Result: bought items with their measured materials, the rest at their average value -----------------------
-local list, tiers, luck, extra = {}, {}, 0, {count = 0, value = 0}
+local list, tiers, luck, extra = {}, {}, 0, {count = extraOwn.count, value = extraOwn.value}
+for name, count in pairs(extraOwn.names) do extra[#extra + 1] = count .. "x " .. name end
 local usedCount, usedCost, usedValue, leftCount, leftCost, leftValue = 0, 0, 0, 0, 0, 0
 for _, row in pairs(items) do
-    local used = math.min(row.bought, row.done)
+    local used = own and (row.matched or 0) or math.min(row.bought, row.done)
     local left = row.bought - used
-    if row.done > used then
+    if not own and row.done > used then
         extra.count, extra.value = extra.count + row.done - used, extra.value + row.value * (row.done - used) / row.done
         extra[#extra + 1] = (row.done - used) .. "x " .. row.name
     end
     if row.bought > 0 then
         local each, average = row.cost / row.bought, row.now / row.bought
-        local got = used > 0 and row.value * used / row.done or 0
+        local got = own and (row.got or 0) or used > 0 and row.value * used / row.done or 0
         row.used, row.result = used, got + average * left - row.cost
         row.luck = got - average * used
         usedCount, usedCost, usedValue = usedCount + used, usedCost + each * used, usedValue + got
@@ -176,7 +216,7 @@ for _, row in pairs(items) do
 end
 
 -- ForeverForge knows the tier of every disenchant, so with its counts the profit needs no guessing.
-local exact = bands and before.bands
+local exact = not own and bands and before.bands
 if exact then
     usedCount, usedCost, usedValue, leftCount, leftCost, leftValue, luck = 0, 0, 0, 0, 0, 0, 0
     extra = {count = 0, value = 0}
@@ -237,6 +277,9 @@ local function sorted(source, compare) local keys = {} for key in pairs(source) 
 if measured or exact then
     print("\nDISENCHANTS")
     print(string.format("  %d in total, item known for %d%s", counted, recorded, recorded < counted and " (" .. (exact and "ITEMS uses" or "TIERS and ITEMS use") .. " the average for the rest, so it does not add up to the profit)" or ""))
+    if carried.count > 0 then print(string.format("  bought before this period, left out of the profit (the last report counted them at average value): %d, cost %s, materials worth %s", carried.count, gold(carried.cost), gold(carried.value))) end
+    if unread > 0 then print("  loot could not be read for " .. unread .. ": counted as not disenchanted, at average value") end
+    if bare > 0 then print("  WITHOUT THE SALVAGER: " .. bare .. ". They give less than the average, which looks like bad luck") end
     if extra.count > 0 then print(string.format("  not from these purchases (crafted, looted or bought earlier), left out of the profit: %d worth %s: %s", extra.count, gold(extra.value), table.concat(extra, ", "))) end
 end
 print("\nTIERS                bought   cost       result     disenchanted   got / average")
@@ -252,6 +295,22 @@ for _, row in ipairs(list) do
     print(string.format("  %-9s %3dx %-42s %-15s avg cost %s, predicted %s, prices %s, luck %s%s", gold(row.result), row.bought, row.name, row.tier, gold(row.cost / row.bought),
         gold(row.predicted - row.cost), gold(row.now - row.predicted), gold(row.luck), row.used < row.bought and string.format(", %d without a recorded result", row.bought - row.used) or ""))
 end
+
+-- Disenchant sessions --------------------------------------------------------------------------------------
+print("\nDISENCHANT SESSIONS (oldest first; profit covers bought items only, got / average only items with the Salvager)")
+local shown = 0
+for i = #log.data.sessions, 1, -1 do
+    local session = log.data.sessions[i]
+    if session.ended > since then
+        shown = shown + 1
+        local sum, counts = log:summary(session), {}
+        for _, key in ipairs(sorted(session.counts)) do counts[#counts + 1] = session.counts[key] .. " " .. key end
+        print(string.format("  %s  %.0f min, %d disenchanted, %d bought for %s, all materials worth %s%s, profit %s%s%s%s%s", clock(session.started), sum.minutes, sum.count, sum.bought, gold(sum.cost),
+            gold(sum.worth), sum.complete and "" or " + unpriced", gold(sum.profit), sum.average > 0 and string.format(", got / average %.0f%%", 100 * sum.got / sum.average) or "",
+            sum.withoutSalvager > 0 and ", " .. sum.withoutSalvager .. " WITHOUT SALVAGER" or "", sum.unread > 0 and ", " .. sum.unread .. " unread" or "", #counts > 0 and " (" .. table.concat(counts, ", ") .. ")" or ""))
+    end
+end
+if shown == 0 then print("  none recorded by the addon") end
 
 -- Reagents -------------------------------------------------------------------------------------------------
 local first

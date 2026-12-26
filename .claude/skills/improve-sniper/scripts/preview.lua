@@ -1,5 +1,5 @@
 -- Draws the real addon window with stand-in widgets, to check a layout without the game.
---   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped]
+--   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped|disenchant|salvager]
 -- Writes .scratch/preview/<state>.html, and <state>.png when Edge or Chrome is installed.
 -- Approximate: the font is wider than the game's, long lines wrap even where the game cuts them off, buttons
 -- without a size and checkboxes are not drawn, and the other tabs are empty.
@@ -12,7 +12,12 @@ for file in io.lines("ForeverPaulraphDE/ForeverPaulraphDE.toc") do
 end
 addon.foreverForge={detect=function() return false end,busy=function() return false end}
 unpack=unpack or table.unpack; time=os.time; GetMoney=function() return 500000 end GetTime=function() return 0 end; GetAddOnMetadata=function() return "1.2.5" end
-InCombatLockdown=function() return false end ClearOverrideBindings=function() end SetOverrideBindingClick=function() end UIParent={}; STANDARD_TEXT_FONT="f"
+InCombatLockdown=function() return false end UnitCastingInfo=function() end IsPlayerSpell=function() return true end date=os.date NUM_BAG_SLOTS=0
+C_UnitAuras={GetPlayerAuraBySpellID=function() return state ~= "salvager" and {} or nil end} GetSpellInfo=function() return "Disenchant" end
+local bagItems={{"Runecloth Belt",2,53},{"Runecloth Belt",2,53},{"Swashbuckler's Gloves of Arcane Protection",2,53},{"Burnside Rifle of Defense",2,58,2},{"Nightshade Gloves of Spirit",2,58},{"Truestrike Shoulders",3,63},{"Emerald Vambraces",2,57}}
+GetItemInfo=function(link) local id=type(link)=="number" and link or tonumber(link:match("%d+")); local i=bagItems[id] if i then return i[1],link,i[2],i[3],50,"","",1,"INVTYPE_HAND",1,1,i[4] or 4 end if id==20725 then return "Nexus Crystal" end end
+C_Container={GetContainerNumSlots=function() return #bagItems end,GetContainerItemInfo=function(_,s) return {hyperlink="item:"..s} end}
+ClearOverrideBindings=function() end SetOverrideBindingClick=function() end UIParent={}; STANDARD_TEXT_FONT="f"
 local all,order={},0; local M={}
 local function new(kind,parent) order=order+1; local w=setmetatable({kind=kind,parent=parent,x=0,y=0,shown=true,scripts={},o=order,size=10},{__index=function(_,k) if k=="color" or k=="bg" or k=="border" or k=="text" or k=="w" or k=="h" or k=="align" or k=="layer" or k=="center" then return nil end return M[k] or function() end end}); all[#all+1]=w; return w end
 function M:CreateFontString() return new("text",self) end
@@ -24,6 +29,7 @@ function M:SetText(v) self.text=tostring(v) end function M:GetText() return self
 function M:SetFont(_,s) self.size=s end function M:SetTextColor(r,g,b) self.color={r,g,b} end function M:SetJustifyH(a) self.align=a end
 function M:SetColorTexture(r,g,b) self.bg={r,g,b} end function M:SetBackdropColor(r,g,b) self.bg={r,g,b} end function M:SetBackdropBorderColor(r,g,b) self.border={r,g,b} end
 function M:SetScript(n,f) self.scripts[n]=f end function M:IsShown() return self.shown end function M:Show() self.shown=true end function M:Hide() self.shown=false end
+function M:IsVisible() local w=self while w and w.kind do if not w.shown then return false end w=w.parent end return true end
 function M:HasFocus() return false end
 function M:GetHighlightTexture() return new("hl",self) end function M:GetChildren() end function M:IsEnabled() return true end function M:SetShown(v) self.shown=not not v end
 local function view(f) return {frame=f,height=500,render=function() end} end
@@ -31,7 +37,7 @@ for _,n in ipairs{"SessionView","WatchView","SellView"} do addon[n]={new=view} e
 local db=addon.model.initialize({}); local P={[11176]=2200,[16204]=2153,[16202]=10683,[16203]=30300,[14343]=7590,[14344]=19800}
 for id,p in pairs(P) do db.prices[id]={price=p,at=time()-40} end
 db.profitPercent=8; db.sessionBudget=30; db.nativeSessions={{budget=300000,started=1,ended=2,spent=143391,revenue=160000,purchases={},pending={}}}; db.soundFocus=1; db.profitMode["Armor56–60"]="silver"; db.profitMode["Weapons51–55"]="percent"; db.tierPercent["Weapons51–55"]=10; db.profitMode["Weapons56–60"]="silver"; db.minProfit["Weapons56–60"]=100
-local sc=addon.Scanner.new(db); local se=addon.Session.new(db); local ui=addon.UI.new(sc,db,"x",addon.Sniper.new(sc,se),se); 
+local sc=addon.Scanner.new(db); local se=addon.Session.new(db); local tracker=addon.Disenchanter.new(db); local ui=addon.UI.new(sc,db,"x",addon.Sniper.new(sc,se),se,tracker); 
 local sniper, session = ui.sniper, db.nativeSessions[1]
 db.buyKey = "F9"
 sniper.running, sniper.refreshAt, sniper.status, session.ended = true, 60, "Searching", nil
@@ -43,6 +49,14 @@ elseif state == "forge" then
     sniper.status, sniper.paused = "Paused for ForeverForge", {at = -65, reason = "its sniper is running"}
 elseif state == "stopped" then
     sniper.running, sniper.status, session.ended = false, "Stopped", 2
+elseif state == "disenchant" or state == "salvager" then
+    sniper.running, sniper.status, session.ended = false, "Stopped", 2
+    db.disenchantKey = "F8"
+    for i = 1, 5 do session.purchases[i] = {id = i, key = {itemID = i}, name = bagItems[i][1], cost = i == 4 and 33900 or 9900, at = time() - i} end
+    for i = 1, 60 do tracker.log:record({id = 90, name = "x", quality = 2, itemLevel = 53, class = 4, tier = "Armor46–50", purchase = {cost = 9400, id = 100 + i}}, i % 5 == 0 and {[16202] = 2} or i == 7 and {[20725] = 1} or {[11176] = 4}, i > 3) end
+    tracker.data.sessions[1].started = time() - 260
+    ui.frame:Show()
+    ui.openDisenchant()
 else
     assert(state == "searching", "unknown state: " .. state)
 end
@@ -50,7 +64,7 @@ ui:render()
 local function css(c) return c and string.format("rgb(%d,%d,%d)",c[1]*255,c[2]*255,c[3]*255) or "transparent" end
 local function pos(w) local x,y,p=w.x,w.y,w.parent; while p and p.kind do x,y=x+p.x,y+p.y; p=p.parent end return x,-y end
 local function vis(w) while w and w.kind do if not w.shown then return false end w=w.parent end return true end
-ui.frame.x,ui.frame.y=0,0; local out={"<body style='margin:0;background:#17191f;font-family:Verdana;zoom:2'>"}
+ui.frame.x,ui.frame.y=0,0; local out={"<body style='margin:0;background:#17191f;font-family:Verdana;white-space:pre-line;zoom:2'>"}
 for _,w in ipairs(all) do if vis(w) and w~=ui.frame and not (w.kind=="Button" and not w.w) then local x,y=pos(w); local s
  if w.kind=="tex" and w.bg then s=string.format("<div style='position:absolute;left:%gpx;top:%gpx;width:%gpx;height:%gpx;background:%s'></div>",x,y,w.w or 0,w.h or 0,css(w.bg))
  elseif w.kind=="Button" then s=string.format("<div style='position:absolute;box-sizing:border-box;left:%gpx;top:%gpx;width:%gpx;height:%gpx;background:%s;border:1px solid %s'></div>",x,y,w.w,w.h or 22,css(w.bg),css(w.border))

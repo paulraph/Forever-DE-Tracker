@@ -55,6 +55,29 @@ addon.config = {
     -- A price that dropped by more than this two days running is falling: selling beats waiting.
     adviceFalling = 0.03,
     recentDays = 7,
+    disenchant = {
+        spell = 13262,
+        salvagerAura = 1283701, -- "Boosted Disenchanting", active near an Arcane Salvager
+        clickDelay = 0.35, -- seconds between two clicks, so a double click cannot disenchant twice
+        -- Seconds within which a cast belongs to the click or item lock before it, and a cast and its loot must follow.
+        targetWindow = 2,
+        lockWindow = 0.5,
+        castWindow = 15,
+        lootWindow = 8,
+        idle = 900, -- a longer break starts a new session
+        sessions = 40,
+        entries = 1000,
+        -- Purchases older than this can no longer be in the mail, so they are not matched to an item in the bags.
+        purchaseDays = 30,
+        -- Wands that enchanters make cannot be disenchanted, although their quality and level suggest it.
+        impossible = {[11287] = true, [11288] = true, [11289] = true, [11290] = true, [247789] = true, [249144] = true,
+            [249234] = true, [249232] = true, [249237] = true, [249385] = true},
+        -- Everything disenchanting is known to give, to tell its loot from other loot.
+        materials = {[10940] = true, [10938] = true, [10939] = true, [10978] = true, [10998] = true, [11083] = true, [11082] = true,
+            [11084] = true, [11134] = true, [11138] = true, [11137] = true, [11135] = true, [11139] = true, [11174] = true, [11177] = true,
+            [11176] = true, [11175] = true, [11178] = true, [16202] = true, [14343] = true, [16204] = true, [16203] = true, [14344] = true,
+            [20725] = true, [274030] = true},
+    },
     -- id is used when the client lacks the named SOUNDKIT entry.
     alertSounds = {
         { key = "whisper", name = "Whisper", kit = "TELL_MESSAGE", id = 3081 },

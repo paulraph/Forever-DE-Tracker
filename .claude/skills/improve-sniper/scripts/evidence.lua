@@ -103,9 +103,24 @@ for _, reagent in ipairs(config.reagents) do
     if move then say("  %-24s avg %.1f%%, largest %+.1f%% (%d refreshes)", reagent.name, 100 * move.sum / move.count, 100 * move.worst, move.count) end
 end
 
-say("\nYIELDS against Config.lua (all recorded disenchants with the Salvager, uncommon items, by item level)")
-local bands = data.bands(files.forge and data.load(files.forge))
-if not bands then say("  no ForeverForge data") end
+say("\nDISENCHANTING (the addon's own record; pace is seconds per item, a cast takes 3)")
+local record = addon.DisenchantLog.new(db)
+for index, session in ipairs(record.data.sessions) do
+    if index > limit then break end
+    local sum, text = record:summary(session), {}
+    for _, key in ipairs(sorted(session.counts)) do text[#text + 1] = key .. " " .. session.counts[key] end
+    say("  %s, %d items, pace %s, %d without the Salvager, %d with unread loot, counts: %s", os.date("%b %d %H:%M", session.started), sum.count,
+        sum.count > 1 and string.format("%.1f s", (session.ended - session.started) / (sum.count - 1)) or "?", sum.withoutSalvager, sum.unread, #text > 0 and table.concat(text, ", ") or "none")
+end
+if #record.data.sessions == 0 then say("  nothing recorded yet") end
+
+-- Both sources count the same disenchants, so they are never added up: the larger one is used.
+local function size(source) local count = 0 for _, kinds in pairs(source or {}) do count = count + (kinds.salvager and kinds.salvager.count or 0) end return count end
+local bands, source = data.bands(files.forge and data.load(files.forge)), "ForeverForge"
+local ownBands, imported = data.ownBands(db), record.data.imported
+if size(ownBands) >= size(bands) then bands, source = ownBands, "own record" .. (imported and ", " .. imported.count .. " taken over from Disenchantry" or "") end
+say("\nYIELDS against Config.lua (disenchants with the Salvager, uncommon items, by item level; source: %s)", source)
+if not bands then say("  no data") end
 for _, formula in ipairs(bands and config.formulas or {}) do
     local tier = formula.group .. formula.level
     local band = bands[tier] and bands[tier].salvager

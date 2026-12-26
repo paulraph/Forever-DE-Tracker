@@ -106,7 +106,7 @@ local function statusPanel(parent, y, height)
     return label, bar(parent, 12, y - height - 1, 386)
 end
 
-function UI.new(scanner, db, addonName, sniper, session)
+function UI.new(scanner, db, addonName, sniper, session, disenchanter)
     local self = setmetatable({scanner = scanner, sniper = sniper, db = db, rows = {}, values = {}, fields = {}, tiers = {}}, UI)
     local frame = CreateFrame("Frame", "ForeverPaulraphDEPanel", UIParent, "BackdropTemplate")
     self.frame = frame
@@ -381,11 +381,13 @@ function UI.new(scanner, db, addonName, sniper, session)
     self.sessionView = addon.SessionView.new(page(79), session, sniper, widgets, palette)
     self.watchView = addon.WatchView.new(page(79), sniper, widgets, palette)
     self.sellView = addon.SellView.new(page(79), sniper, session, widgets, palette)
+    self.disenchantView = addon.DisenchantView.new(page(79), disenchanter, widgets, palette, function() return sniper.running and addon.BuyKey.active(db) or nil end)
     local pages = {
         {name = "Sniper", frame = self.nativeView.frame, height = self.nativeView.height},
         {name = "Session", frame = self.sessionView.frame, height = 520},
         {name = "High prio", frame = self.watchView.frame, height = 510},
         {name = "Sell", frame = self.sellView.frame, height = 480},
+        {name = addon.foreverForge.detect() and "Disench." or "Disenchant", frame = self.disenchantView.frame, height = self.disenchantView.height},
     }
     self.nativeView.onResize = function(height)
         pages[1].height = height
@@ -414,6 +416,7 @@ function UI.new(scanner, db, addonName, sniper, session)
         self.sessionView.index, self.sessionView.page = 1, 1
         selectTab(2)
     end
+    self.openDisenchant = function() selectTab(5) end
     selectTab(1)
     return self
 end
@@ -507,10 +510,11 @@ end
 
 function UI:render()
     self.nativeView:updateKey()
+    self.disenchantView:update()
     if not self.frame:IsShown() then
         return
     end
-    for _, view in ipairs({self.nativeView, self.sessionView, self.watchView, self.sellView, self.exportView}) do
+    for _, view in ipairs({self.nativeView, self.sessionView, self.watchView, self.sellView, self.disenchantView, self.exportView}) do
         if view.frame:IsShown() then view:render() end
     end
     self:renderOffer()

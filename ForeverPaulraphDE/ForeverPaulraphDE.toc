@@ -3,7 +3,7 @@
 ## Author: Paulraph (fork of Forever DE by Findaa)
 ## Notes: Live disenchant values and auction diagnostics
 ## Version: 1.2.5
-## OptionalDeps: ForeverForge_Auction
+## OptionalDeps: ForeverForge_Auction, Disenchantry
 ## SavedVariablesPerCharacter: ForeverPaulraphDEDB
 Config.lua
 Model.lua
@@ -17,10 +17,16 @@ Materials.lua
 SoundFocus.lua
 Sniper.lua
 ExportView.lua
+KeyBinding.lua
 BuyKey.lua
+DisenchantLog.lua
+Bags.lua
+Disenchanter.lua
 SniperView.lua
 SessionView.lua
 WatchView.lua
 SellView.lua
+DisenchantButton.lua
+DisenchantView.lua
 UI.lua
 ForeverPaulraphDE.lua

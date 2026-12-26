@@ -80,6 +80,16 @@ Hover a minimum profit to see the cheapest listing found in that tier and what i
 
 The **Sell** tab compares each material's last scanned price with its average over up to 14 days and suggests selling or holding. It says hold only when the price is at least 5% below usual and has not been falling for two days. It needs prices from three different days first; with ForeverForge Auction installed, its earlier scans count too. Past prices are a guide, not a guarantee.
 
+### Disenchanting
+
+Open the **Disenchant** tab, or type `/prde de` anywhere in the game. Items the Sniper bought are queued by themselves, with what you paid. Click the large tile to disenchant the next one, or choose a **Disenchant key** and press it; each press disenchants one item, and the key only does this while the tab is open and you are out of combat. **Skip** leaves an item out for now.
+
+Click an item in the list to add it or leave it out, and right-click it to never disenchant that item. **Other green items** also queues green equipment you did not buy with the Sniper. Soulbound, rare and epic items always need a click. **Only at Salvager** stops you from disenchanting without an [Arcane Salvager](https://www.wowhead.com/forever/item=279985/arcane-salvager) nearby, which would give fewer materials.
+
+A session starts with the first disenchant and ends after 15 minutes without one, or with **End**. It shows the profit on bought items, all materials, and how the results compare with the average (luck). Disenchants cast without the addon are recorded too. Values use the last scanned prices after the Auction House fee.
+
+Coming from Disenchantry: log in once with both addons enabled, so that its results and blacklist are taken over. Then disable it.
+
 ### Tracked materials
 
 | Dust | Essences | Shards |
@@ -92,6 +102,7 @@ The **Sell** tab compares each material's last scanned price with its average ov
 | Command | Action |
 | --- | --- |
 | `/prde` | Show or hide the dashboard |
+| `/prde de` | Open the Disenchant tab, also away from the Auction House |
 | `/prde start` | Start market scanning |
 | `/prde stop` | Stop market scanning |
 | `/prde debug` | Display diagnostic information |
@@ -125,6 +136,12 @@ Forever Paulraph DE runs entirely inside the WoW client using native game APIs. 
 | `Log.lua` | Saved log of recent Sniper sessions |
 | `Watchlist.lua` | High priority items: purchase memory and prices near the limit |
 | `WatchView.lua` | High prio tab |
+| `KeyBinding.lua` | Keys chosen by the player, for buying and disenchanting |
+| `Bags.lua` | Items that can be disenchanted, and which are queued |
+| `Disenchanter.lua` | Follows each disenchant from click to loot |
+| `DisenchantLog.lua` | Saved disenchant sessions, yields and totals |
+| `DisenchantButton.lua` | Secure button that casts Disenchant |
+| `DisenchantView.lua` | Disenchant tab |
 | `SniperView.lua` | Integration-specific interface |
 | `UI.lua` | Dashboard rendering and controls |
 | `ForeverPaulraphDE.lua` | Application lifecycle and slash commands |
@@ -169,6 +186,8 @@ Found a bug or have an idea for a new feature? Open an [issue on GitHub](https:/
 Forever Paulraph DE is licensed under the [MIT License](https://opensource.org/license/mit).
 
 Copyright © 2026 Findaa.
+
+The Disenchant tab was modelled on Disenchantry by x_Raven_x and Rakuga (MIT License).
 
 ---
 

@@ -33,6 +33,13 @@ function model.entryBand(entry)
     return model.band(entry.level)
 end
 
+-- The tier of an item by its real quality, item level and class, or nil when no formula covers it.
+function model.itemTier(quality, itemLevel, class)
+    local level = model.disenchantLevel(itemLevel)
+    if quality ~= 2 or level < 46 or level > 60 or class ~= 2 and class ~= 4 then return nil end
+    return (class == 2 and "Weapons" or "Armor") .. model.band(level)
+end
+
 -- The chosen sound for a setting in config.soundDefaults, and its position in the list.
 function model.sound(db, setting)
     local default, position
@@ -69,8 +76,11 @@ function model.initialize(saved)
     for _, level in ipairs(config.soundFocusLevels) do if level == db.soundFocus then focus = level end end
     db.soundFocus = focus
     for setting in pairs(config.soundDefaults) do db[setting] = model.sound(db, setting).key end
-    db.buyKey = type(db.buyKey) == "string" and db.buyKey ~= "" and #db.buyKey < 40 and db.buyKey or nil
-    db.buyKeyOn = db.buyKeyOn ~= false
+    for _, setting in ipairs({"buyKey", "disenchantKey"}) do
+        local key = db[setting]
+        db[setting] = type(key) == "string" and key ~= "" and #key < 40 and key or nil
+        db[setting .. "On"] = db[setting .. "On"] ~= false
+    end
     db.sniperTiers = type(db.sniperTiers) == "table" and db.sniperTiers or {}
     local old = oldMinProfit[db.minProfitVersion or db.minProfitChecked and 1 or 0]
     for _, formula in ipairs(config.formulas) do

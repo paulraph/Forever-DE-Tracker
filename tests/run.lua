@@ -331,4 +331,5 @@ testPurchaseReview()
 print("PASS: review list only actionable after session ends, duplicate and late callback protection")
 
 assert(loadfile("tests/watch.lua"))()
+assert(loadfile("tests/disenchant.lua"))()
 assert(loadfile("tests/ui.lua"))()

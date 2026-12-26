@@ -20,6 +20,12 @@ end}
 addon.SessionView = {new = view}
 addon.WatchView = {new = view}
 addon.SellView = {new = view}
+local secureUpdates = 0
+addon.DisenchantView = {new = function(frame)
+    local disenchant = view(frame)
+    disenchant.update = function() secureUpdates = secureUpdates + 1 end
+    return disenchant
+end}
 unpack = unpack or table.unpack
 time = function() return 1000 end
 GetTime = function() return 0 end
@@ -209,8 +215,11 @@ again.frame:Show()
 again.sniper.status = "AH closed"
 again.frame:Hide()
 assert(again.sniper.status == "AH closed")
--- The buy key is still updated while the window is hidden, so that it is given back.
-keyUpdates = 0
+-- The keys and the disenchant button are still updated while the window is hidden, so that they are given back.
+keyUpdates, secureUpdates = 0, 0
 again:render()
-assert(keyUpdates == 1)
+assert(keyUpdates == 1 and secureUpdates == 1)
+-- Away from the Auction House the window opens on the Disenchant tab.
+again.openDisenchant()
+assert(again.disenchantView.frame:IsShown() and not again.nativeView.frame:IsShown())
 print("PASS: closing the window ends the session; global, own % and own silver minimum profit per tier: locking, switching, display, saving and reloading")

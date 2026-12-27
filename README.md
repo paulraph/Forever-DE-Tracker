@@ -67,7 +67,17 @@ Generated targets are disabled by default, including after synchronization. Fore
 
 ## Getting started
 
-On Windows, with [git](https://git-scm.com) and a clone of this repository, double-click `install.cmd`. It gets the newest version from GitHub (`develop`) and installs it, without touching your branch, unsaved work or addon settings. `install.cmd -Local` installs the files in the folder as they are, and `install.cmd -AddOns "<path>"` is for a game in another place.
+On Windows, with the install script:
+
+1. Install [git](https://git-scm.com).
+2. Open a terminal in the folder where you want to keep the files, and run `git clone https://github.com/paulraph/Forever-DE-Tracker`. While the repository is private, sign in with a GitHub account that has access.
+3. Double-click `install.cmd` in the new `Forever-DE-Tracker` folder. If Windows does not allow writing to the AddOns folder, right-click it and choose **Run as administrator**.
+4. Type `/reload` in the game. If the addon does not show up, restart the game.
+
+To update, repeat steps 3 and 4: the script always gets the newest version from GitHub (`develop`). It does not touch your branch, unsaved work or addon settings.
+
+- `install.cmd -Local` installs the files in the folder as they are.
+- `install.cmd -AddOns "<path>"` is for a game in another place. Give the path of its `Interface\AddOns` folder.
 
 To install a release instead:
 

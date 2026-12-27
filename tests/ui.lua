@@ -72,6 +72,16 @@ local function edit(input, value)
     input.focused, input.value = true, value
 end
 
+-- The window opens by itself at the Auction House only when switched on, and that is saved.
+do
+    local first, settings = open(nil)
+    assert(settings.autoOpen == false)
+    first.autoOpen.scripts.OnClick()
+    assert(settings.autoOpen == true and select(2, open(settings)).autoOpen == true)
+    first.autoOpen.scripts.OnClick()
+    assert(settings.autoOpen == false)
+end
+
 -- Every tier starts on the global percentage: both of its boxes are shown but locked.
 local ui, db, sniper = open(nil)
 assert(#ui.fields == 13 and ui.fields[13]:GetText() == "7")

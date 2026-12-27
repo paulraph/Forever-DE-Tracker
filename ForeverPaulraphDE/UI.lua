@@ -335,6 +335,14 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
     end
     button(market, "-", 353, -233, 21, function() percentField:step(-1) end)
     button(market, "+", 377, -233, 21, function() percentField:step(1) end)
+    local function openCaption() return "Open with AH: " .. (db.autoOpen and "On" or "Off") end
+    local autoOpen
+    autoOpen = button(market, openCaption(), 14, -462, 120, function()
+        db.autoOpen = not db.autoOpen
+        autoOpen:SetFDECaption(openCaption())
+        autoOpen:SetFDEStyle(db.autoOpen and "selected" or "normal")
+    end, nil, db.autoOpen and "selected" or "normal")
+    self.autoOpen = autoOpen
     self.zoom = text(market, 235, -467, 81, "", 11, palette.muted, "RIGHT")
     local zoomIcon = "Interface\\Common\\UI-Searchbox-Icon"
     button(market, "-", 322, -462, 35, function() scale(-0.1) end, zoomIcon)

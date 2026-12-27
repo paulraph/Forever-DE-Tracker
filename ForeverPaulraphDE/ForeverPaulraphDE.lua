@@ -73,6 +73,7 @@ events:SetScript("OnEvent", function(_, event, argument)
         auctionOpen = true
         scanner:setAuctionOpen(true)
         sniper.materials:import()
+        if ForeverPaulraphDEDB.autoOpen then ui.frame:Show() end
     elseif event == "AUCTION_HOUSE_CLOSED" then
         auctionOpen = false
         scanner:setAuctionOpen(false)

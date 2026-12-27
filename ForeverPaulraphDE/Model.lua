@@ -69,6 +69,7 @@ function model.initialize(saved)
     local manual = type(db.manualProfit) == "table" and db.manualProfit or {}
     db.manualProfit = nil -- replaced by profitMode
     db.minProfit = type(db.minProfit) == "table" and db.minProfit or {}
+    db.autoOpen = db.autoOpen == true -- open the window with the Auction House
     db.scale = model.clamp(tonumber(db.scale) or 1, 0.65, 1.5)
     db.sessionBudget = math.floor(model.clamp(tonumber(db.sessionBudget) or 50, 1, 10000))
     db.refreshMinutes = math.floor(model.clamp(tonumber(db.refreshMinutes) or 2, 1, 30))

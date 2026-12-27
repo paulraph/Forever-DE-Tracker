@@ -67,6 +67,10 @@ Generated targets are disabled by default, including after synchronization. Fore
 
 ## Getting started
 
+On Windows, with [git](https://git-scm.com) and a clone of this repository, double-click `install.cmd`. It gets the newest version from GitHub (`develop`) and installs it, without touching your branch, unsaved work or addon settings. `install.cmd -Local` installs the files in the folder as they are, and `install.cmd -AddOns "<path>"` is for a game in another place.
+
+To install a release instead:
+
 1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/Forever-DE-Tracker/releases).
 2. Extract the `ForeverPaulraphDE` folder into your game's `Interface/AddOns` directory.
 3. Restart WoW or type `/reload`.

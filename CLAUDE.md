@@ -21,6 +21,7 @@ There is no test framework or per-test filter: tests are plain `assert`s in sequ
 ## Installing in the game
 
 - When a change to the addon is finished and the tests pass, always propose to install it: copy `ForeverPaulraphDE/*` to `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/ForeverPaulraphDE`, then compare the folders with `diff -r` (only `LICENSE` is extra there).
+- `install.cmd -Local` does this copy; without `-Local` it installs the newest `develop` from GitHub.
 - It can be installed while WoW runs. The user then types `/reload`, also when files were added. Never propose closing or restarting the game.
 
 ## Architecture

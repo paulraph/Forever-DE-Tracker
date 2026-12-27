@@ -41,11 +41,16 @@ events:SetScript("OnEvent", function(_, event, argument)
         ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session, disenchanter)
         ui.frame:Hide()
         ui:render()
+        addon.foreverForge.register(function()
+            if sniper.running then return true, "running its Sniper" end
+            return select(2, scanner:getStatus()), "scanning prices"
+        end)
         events:UnregisterEvent("ADDON_LOADED")
         C_Timer.NewTicker(addon.config.tickInterval, function()
-            if addon.foreverForge.busy() then
+            local busy, _, other = addon.foreverForge.busy()
+            if busy then
                 if select(2, scanner:getStatus()) then
-                    scanner:stop("ForeverForge busy — scan stopped")
+                    scanner:stop(other .. " busy — scan stopped")
                 end
             else
                 if not sniper.running then scanner:tick() end

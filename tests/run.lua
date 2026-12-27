@@ -243,6 +243,19 @@ local function testForeverForgeIntegration()
     assert(not integration.busy())
     ForeverForgeAuction = nil
     assert(not integration.detect() and not integration.busy())
+    -- Other addons say themselves whether they use the Auction House. Our own entry is ignored.
+    integration.register(function() return true, "running its Sniper" end)
+    assert(ForeverPaulraphAuction.ForeverPaulraphDE() and not integration.busy())
+    local cooking = true
+    ForeverPaulraphAuction.ForeverPaulraphCooking = function() return cooking, "scanning prices" end
+    local busy, reason, name = integration.busy()
+    assert(busy and reason == "it is scanning prices" and name == "Forever Paulraph Cooking")
+    cooking = false
+    assert(not integration.busy())
+    ForeverPaulraphAuction.ForeverPaulraphCooking = function() error("changed") end
+    assert(integration.busy())
+    ForeverPaulraphAuction = nil
+    assert(not integration.busy())
     assert(notified == 5 and targets[1] == manual)
 end
 

@@ -181,7 +181,8 @@ function Sniper:start(resume)
     if self.running then return end
     if not self:hasEnabledTier() then self.status = "Select at least one equipment tier"; return end
     if not self.scanner.opened then self.status = "Open the Auction House"; return end
-    if addon.foreverForge.busy() then self.status = "Stop ForeverForge first"; return end
+    local busy, _, other = addon.foreverForge.busy()
+    if busy then self.status = "Stop " .. (other or "ForeverForge") .. " first"; return end
     if select(2, self.scanner:getStatus()) then self.status = "Stop Market scanning first"; return end
     local budget = self.scanner.db.sessionBudget
     local ok, err

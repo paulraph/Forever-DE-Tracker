@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Share the Auction House with Forever Paulraph Cooking: neither addon searches or buys while the other one does.
 - Add a Disenchant tab, which replaces Disenchantry for disenchanting. It lists the equipment in your bags and disenchants the next item on a click or a key of your choice. Type `/prde de` to open it anywhere.
 - Queue only items the Sniper bought. Other green items can be switched on; soulbound, rare and epic items always need a click. Right-click an item to never disenchant it.
 - Show how many purchases still wait to be disenchanted, in the Sniper tab and, split into bags and mail, in the Disenchant tab.

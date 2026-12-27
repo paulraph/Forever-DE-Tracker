@@ -24,7 +24,7 @@ end
 -- Works with any ForeverForge version: only the export changes its data and needs the exact version.
 -- These signals were checked in 2.16.2 and 2.17.11. An error counts as busy.
 -- The second result says what ForeverForge is doing.
-function integration.busy()
+local function foreverForgeBusy()
     local api = ForeverForgeAuction
     local sniper = type(api) == "table" and api.Sniper
     if type(sniper) ~= "table" then
@@ -40,6 +40,30 @@ function integration.busy()
     if type(api.PurchaseChain) == "function" then
         local ok, busy = pcall(api.PurchaseChain)
         if not ok or busy then return true, "it is making a purchase" end
+    end
+    return false
+end
+
+-- Paulraph's addons each register a function that says whether they are using the Auction House:
+-- ForeverPaulraphAuction[addon name]() -> busy, reason. An error counts as busy.
+local own = "ForeverPaulraphDE"
+
+function integration.register(check)
+    ForeverPaulraphAuction = type(ForeverPaulraphAuction) == "table" and ForeverPaulraphAuction or {}
+    ForeverPaulraphAuction[own] = check
+end
+
+-- Whether another addon is using the Auction House, what it is doing, and its name.
+function integration.busy()
+    local busy, reason = foreverForgeBusy()
+    if busy then return true, reason, "ForeverForge" end
+    for name, check in pairs(type(ForeverPaulraphAuction) == "table" and ForeverPaulraphAuction or {}) do
+        if name ~= own and type(check) == "function" then
+            local ok, active, doing = pcall(check)
+            if not ok or active then
+                return true, "it is " .. (ok and doing or "using the Auction House"), name == "ForeverPaulraphCooking" and "Forever Paulraph Cooking" or tostring(name)
+            end
+        end
     end
     return false
 end

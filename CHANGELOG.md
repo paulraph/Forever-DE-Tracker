@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Start a new disenchant session with a **New session** button, and always show whether the next disenchant starts a new session or adds to the current one. The tab opens on that session instead of an old one.
+- Ask before the waiting count is reset, and allow undoing it. The button is now called **Forget** instead of Clear.
 - Buy several listings of an item at the same price without a pause: with the buy key, the next one is ready at once. Each press still buys one. Scrolling and clicking keep the one-second pause, so a flick of the wheel cannot buy twice.
 - Turn the Sell tab into a tool that sells materials in small stacks. It offers the next stack with its price and posting fee, and posts it on a click or a **Sell key**. At the same price the newest listing sells first, so it offers another stack when others have joined in front of yours. Choose the lowest price or 1 copper less, the stack size per material and the listing time, and cancel undercut listings one per click.
 - Add a Limits tab: every tier and item whose maximum buyout your own results lower, with the maximum before and after. Hover a line for the calculation.

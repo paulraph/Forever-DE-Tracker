@@ -14,6 +14,7 @@ local function tableOr(value) return type(value) == "table" and value or {} end
 --   tiers     lifetime results per tier, [tier][salvager|normal] = {count, materials = {[id] = {total, hits, min, max}}}
 --   total     lifetime count, cost and materials of what this addon recorded
 --   waitingFrom  purchases since then that were not disenchanted yet are counted as waiting
+--   clearedFrom  waitingFrom before the player cleared the count, to undo it
 --   since     when this addon began recording; never = item ids the player does not want to disenchant
 function Log.new(db)
     local data = tableOr(db.disenchant)
@@ -149,9 +150,27 @@ function Log:waiting()
     return count, cost, entries
 end
 
--- Starts counting again, for purchases that were sold or kept. They can still be disenchanted.
+-- Starts counting again, for purchases that were sold or kept. Nothing is deleted: they can still be disenchanted, and
+-- restoreWaiting() counts them again.
 function Log:clearWaiting()
+    self.data.clearedFrom = self.data.clearedFrom and self:cleared() > 0 and self.data.clearedFrom or self.data.waitingFrom
     self.data.waitingFrom = time() + 1
+end
+
+-- How many purchases restoreWaiting() would bring back.
+function Log:cleared()
+    local data = self.data
+    if type(data.clearedFrom) ~= "number" or data.clearedFrom >= data.waitingFrom then return 0 end
+    local from, shown = data.waitingFrom, self:waiting()
+    data.waitingFrom = data.clearedFrom
+    local all = self:waiting()
+    data.waitingFrom = from
+    return all - shown
+end
+
+function Log:restoreWaiting()
+    if self:cleared() > 0 then self.data.waitingFrom = self.data.clearedFrom end
+    self.data.clearedFrom = nil
 end
 
 -- Records one disenchant. item is nil when it could not be identified, materials nil when the loot could not be read.

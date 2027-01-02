@@ -21,7 +21,7 @@ local states = {
 }
 
 function View.new(parent, disenchanter, widgets, palette, otherKey)
-    local self = setmetatable({frame = parent, disenchanter = disenchanter, palette = palette, page = 1, index = 1, height = 545, rows = {}, materials = {}}, View)
+    local self = setmetatable({frame = parent, disenchanter = disenchanter, palette = palette, page = 1, height = 567, rows = {}, materials = {}}, View)
     local text, button, data = widgets.text, widgets.button, disenchanter.data
     local bags, log = disenchanter.bags, disenchanter.log
     local function act(callback)
@@ -52,11 +52,20 @@ function View.new(parent, disenchanter, widgets, palette, otherKey)
     self.salvager = button(parent, "", 14, -100, 190, act(function() data.needSalvager = not data.needSalvager end), nil, nil, 20)
     self.others = button(parent, "", 208, -100, 190, act(function() bags:setOthers(not data.others) end), nil, nil, 20)
     self.waiting = text(parent, 14, -128, 326, "", 11, palette.price)
-    self.clear = button(parent, "Clear", 349, -124, 49, act(function() log:clearWaiting() end), nil, nil, 18)
+    -- Only resets the counter, and asks first: it is easily mistaken for starting a new session.
+    StaticPopupDialogs["FOREVERPAULRAPHDE_FORGET_WAITING"] = {
+        text = "Stop counting %s purchases as waiting?\n\nOnly for items you sold or kept. Nothing is deleted, and Undo brings the count back.\nThis does not start a new disenchant session.",
+        button1 = "Stop counting", button2 = "Cancel", timeout = 0, whileDead = true, hideOnEscape = true,
+        OnAccept = act(function() log:clearWaiting() end),
+    }
+    self.clear = button(parent, "Forget", 349, -124, 49, act(function()
+        local waiting = log:waiting()
+        if waiting > 0 then StaticPopup_Show("FOREVERPAULRAPHDE_FORGET_WAITING", waiting) else log:restoreWaiting() end
+    end), nil, nil, 18)
     self.clear:SetScript("OnEnter", function()
         GameTooltip:SetOwner(self.clear, "ANCHOR_RIGHT")
-        GameTooltip:SetText("Start counting again")
-        GameTooltip:AddLine("For purchases you sold or kept. Items in your bags can still be disenchanted.", 1, 1, 1, true)
+        GameTooltip:SetText(log:waiting() > 0 and "Stop counting these purchases" or "Count them again")
+        GameTooltip:AddLine("For purchases you sold or kept. Asks first. Your purchases, profit and sessions stay as they are.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     self.clear:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -84,22 +93,38 @@ function View.new(parent, disenchanter, widgets, palette, otherKey)
         row.state = text(row, 220, -5, 160, "", 10, palette.muted, "RIGHT")
         self.rows[i] = row
     end
-    self.sessionHeading = text(parent, 14, -298, 190, "", 10, palette.gold)
-    button(parent, "Older", 208, -294, 46, act(function() self.index = math.min(math.max(1, #data.sessions), self.index + 1) end), nil, nil, 18)
-    button(parent, "Newer", 257, -294, 46, act(function() self.index = math.max(1, self.index - 1) end), nil, nil, 18)
-    button(parent, "Total", 306, -294, 40, act(function() self.index = self.index == 0 and 1 or 0 end), nil, nil, 18)
-    self.finish = button(parent, "End", 349, -294, 49, act(function() log:close() end), nil, nil, 18)
-    self.profit = text(parent, 14, -318, 380, "", 14, palette.green)
-    self.summary = text(parent, 14, -338, 380, "", 11, palette.price)
+    self.sessionHeading = text(parent, 14, -300, 280, "", 11, palette.gold)
+    self.finish = button(parent, "New session", 300, -294, 98, act(function() log:close(); self.index = nil end), nil, nil, 20)
+    self.finish:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(self.finish, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Start a new disenchant session")
+        GameTooltip:AddLine("The profit starts at zero again with your next disenchant. The session so far is kept under Older. Waiting purchases and what you paid are not touched.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.finish:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.profit = text(parent, 14, -322, 246, "", 13, palette.green)
+    self.older = button(parent, "Older", 262, -319, 46, act(function()
+        self.index = math.min(#data.sessions, self.index == 0 and 1 or self.index and self.index + 1 or log:current() and 2 or 1)
+        self:settle()
+    end), nil, nil, 18)
+    self.newer = button(parent, "Newer", 311, -319, 46, act(function()
+        self.index = self.index and self.index > 1 and self.index - 1 or nil
+        self:settle()
+    end), nil, nil, 18)
+    self.total = button(parent, "Total", 360, -319, 38, act(function() self.index = self.index ~= 0 and 0 or nil end), nil, nil, 18)
+    self.summary = text(parent, 14, -344, 380, "", 11, palette.price)
     self.summary:SetHeight(58)
     self.summary:SetWordWrap(true)
     for index, reagent in ipairs(config.reagents) do
         local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
-        self.materials[reagent.id] = text(parent, 14 + column * 194, -400 - line * 16, 190, "", 10, palette.muted)
+        self.materials[reagent.id] = text(parent, 14 + column * 194, -408 - line * 16, 190, "", 10, palette.muted)
     end
-    self.more = text(parent, 14, -448, 380, "", 10, palette.muted)
+    self.more = text(parent, 14, -456, 380, "", 10, palette.muted)
     -- Leaving the tab or closing the window must also put the secure button away.
-    parent:SetScript("OnHide", function() self:update() end)
+    parent:SetScript("OnHide", function()
+        self.index = nil -- opens on the session that the next disenchant belongs to
+        self:update()
+    end)
     return self
 end
 
@@ -119,26 +144,43 @@ local function name(id)
     return get(id) or "Item " .. id
 end
 
+-- index is nil for the session the next disenchant belongs to, 0 for the total, else a place in data.sessions.
+function View:settle()
+    if self.index and self.index >= 1 and (not self.disenchanter.data.sessions[self.index] or self.index == 1 and self.disenchanter.log:current()) then self.index = nil end
+end
+
+local function result(summary)
+    return summary.bought > 0 and string.format("%s %s on %d bought", summary.profit < 0 and "Loss" or "Profit", model.money(math.abs(summary.profit)), summary.bought) or "No bought items"
+end
+
 function View:renderSession()
     local data, log, palette, money = self.disenchanter.data, self.disenchanter.log, self.palette, model.money
     if self.latest ~= data.sessions[1] then
-        self.latest, self.index = data.sessions[1], 1
+        self.latest, self.index = data.sessions[1], nil
     end
-    local session = data.sessions[self.index]
-    self.finish:SetEnabled(log:current() ~= nil)
-    self.finish:SetAlpha(log:current() and 1 or 0.45)
+    local current = log:current()
+    local session = self.index ~= 0 and (self.index and data.sessions[self.index] or not self.index and current) or nil
+    self.finish:SetEnabled(current ~= nil)
+    self.finish:SetAlpha(current and 1 or 0.45)
+    self.total:SetFDEStyle(self.index == 0 and "selected" or "normal")
     if self.index ~= 0 and not session then
-        self.sessionHeading:SetText("NO SESSION YET")
-        self.profit:SetText("")
-        self.summary:SetText("Starts with your first disenchant and ends after " .. config.disenchant.idle / 60 .. " minutes without one. Disenchants cast elsewhere count too.")
+        local last = data.sessions[1]
+        self.sessionHeading:SetText("NEW SESSION - READY")
+        self.sessionHeading:SetTextColor(unpack(palette.green))
+        self.profit:SetText("Profit " .. money(0))
+        self.profit:SetTextColor(unpack(palette.muted))
+        self.summary:SetText("Starts by itself with your next disenchant." .. (last and string.format("\nYour last one, %s: %s.", date("%d %b %H:%M", last.started), result(log:summary(last))) or ""))
         for _, label in pairs(self.materials) do label:SetText("") end
         self.more:SetText("")
         return
     end
+    local caption = result
     local result = log:summary(session)
-    self.sessionHeading:SetText(session and string.format("%d/%d  %s%s", self.index, #data.sessions, date("%d %b %H:%M", session.started), session == log:current() and "  ACTIVE" or "")
-        or "ALL SINCE " .. date("%d %b", data.since))
-    self.profit:SetText(result.bought > 0 and string.format("%s %s on %d bought", result.profit < 0 and "Loss" or "Profit", money(math.abs(result.profit)), result.bought) or "No bought items")
+    self.sessionHeading:SetText(not session and "ALL SINCE " .. date("%d %b", data.since)
+        or session == current and string.format("CURRENT, since %s  |  ends after %d min idle", date("%H:%M", session.started), config.disenchant.idle / 60)
+        or string.format("OLDER %d/%d  |  %s, ended", self.index, #data.sessions, date("%d %b %H:%M", session.started)))
+    self.sessionHeading:SetTextColor(unpack(session and session == current and palette.green or palette.gold))
+    self.profit:SetText(caption(result))
     self.profit:SetTextColor(unpack(result.bought == 0 and palette.muted or result.profit < 0 and palette.red or palette.green))
     local lines = {string.format("Disenchanted: %d%s", result.count, result.minutes and result.minutes >= 1 and string.format(" in %d min", result.minutes) or ""),
         string.format("Materials: %s%s  |  Cost: %s", money(result.worth), result.complete and "" or "+", money(result.cost))}
@@ -169,7 +211,10 @@ function View:render()
     local away = waiting
     for _, item in ipairs(bags.items) do if item.purchase and entries[item.purchase] then away = away - 1 end end
     self.waiting:SetText(waiting == 0 and "No purchases waiting" or string.format("Waiting: %d  |  %d in bags, %d in mail or bank  |  %s", waiting, waiting - away, away, money(cost)))
-    self.clear:SetShown(waiting > 0)
+    local cleared = waiting == 0 and disenchanter.log:cleared() or 0
+    if cleared > 0 then self.waiting:SetText(string.format("No purchases waiting  |  %d no longer counted", cleared)) end
+    self.clear:SetShown(waiting > 0 or cleared > 0)
+    self.clear:SetFDECaption(cleared > 0 and "Undo" or "Forget")
     self.tile:SetFDEStyle(target and "start" or (self.why == "salvager" or self.why == "combat") and "paused" or "normal")
     self.item:SetText(target and target.name or reason[1])
     self.item:SetTextColor(unpack(target and palette.gold or palette.muted))

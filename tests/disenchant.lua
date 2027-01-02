@@ -270,6 +270,12 @@ do
     db.disenchant.never[2] = true
     assert(log:waiting() == 1)
     log:clearWaiting()
+    assert(log:cleared() == 1)
+    log:restoreWaiting()
+    assert(log:waiting() == 1 and log:cleared() == 0)
+    log:clearWaiting(); now = now + 2; log:clearWaiting() -- a second click does not lose the way back
+    assert(log:cleared() == 1); now = now - 2
+    log:clearWaiting()
     assert(log:waiting() == 0 and log:purchase(1, "Runecloth Belt")) -- still known when it turns up in the bags
     now = now + 5
     table.insert(db.nativeSessions[1].purchases, purchase(1, "Runecloth Belt", 2500, now, 5))
@@ -317,6 +323,8 @@ do
     local palette = {gold = {}, muted = {}, green = {}, red = {}, orange = {}, price = {}}
     local tracker, db = ready()
     db.disenchantKey = "F8"
+    local asked
+    StaticPopupDialogs, StaticPopup_Show = {}, function(name, count) asked = {StaticPopupDialogs[name], count} end
     local buyKey
     local view = addon.DisenchantView.new(widget(), tracker, widgets, palette, function() return buyKey end)
     view:update(); view:render()
@@ -327,6 +335,14 @@ do
     db.disenchant.waitingFrom = 0
     view:render()
     assert(view.waiting.value:find("Waiting: 3  |  2 in bags, 1 in mail or bank", 1, true) and view.clear.shown)
+    -- Forgetting them asks first, can be undone and does not touch sessions.
+    view.clear.scripts.OnClick()
+    assert(asked[2] == 3 and view.waiting.value:find("Waiting: 3", 1, true))
+    asked[1].OnAccept()
+    assert(view.waiting.value:find("3 no longer counted", 1, true) and view.clear.value == "Undo")
+    view.clear.scripts.OnClick()
+    assert(view.waiting.value:find("Waiting: 3", 1, true) and view.clear.value == "Forget")
+    assert(view.sessionHeading.value == "NEW SESSION - READY" and view.profit.value:find("^Profit"))
     -- The buy key wins when it is the same key.
     buyKey = "F8"
     view:update()
@@ -345,6 +361,18 @@ do
     clock = clock + 1
     view:update(); view:render()
     assert(secure.attributes["target-slot"] == 2 and view.profit.value:find("^Profit") and view.materials[11176].value == "5x Dream Dust" and view.more.value == "No price: 1x Item 20725")
+    assert(view.sessionHeading.value:find("^CURRENT"))
+    -- A new session shows zero at once and keeps the old one.
+    view.finish.scripts.OnClick()
+    assert(view.sessionHeading.value == "NEW SESSION - READY" and view.profit.value == "Profit " .. addon.model.money(0) and view.summary.value:find("Your last one", 1, true))
+    assert(#db.disenchant.sessions == 1 and tracker.log:waiting() == 2)
+    view.older.scripts.OnClick()
+    assert(view.sessionHeading.value:find("^OLDER 1/1") and view.materials[11176].value == "5x Dream Dust")
+    view.newer.scripts.OnClick()
+    assert(view.sessionHeading.value == "NEW SESSION - READY")
+    view.total.scripts.OnClick()
+    assert(view.sessionHeading.value:find("^ALL SINCE"))
+    view.total.scripts.OnClick()
     -- Skipping, then the total over all sessions.
     view.skip.scripts.OnClick()
     assert(not secure.attributes.type and view.rows[1].state.value:find("Left out", 1, true))
@@ -365,6 +393,6 @@ do
     assert(secure.shown)
     view.frame.shown = false
     view.frame.scripts.OnHide()
-    assert(not secure.shown and not bound.F8)
+    assert(not secure.shown and not bound.F8 and view.index == nil)
 end
 print("PASS: disenchant queue, safety, casts to loot, real cost, sessions, import from Disenchantry, secure button and tab")

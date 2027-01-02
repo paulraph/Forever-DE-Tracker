@@ -1,9 +1,10 @@
 -- Draws the real addon window with stand-in widgets, to check a layout without the game.
---   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped|disenchant|salvager|sell|limits]
+--   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped|disenchant|salvager|newsession|sell|limits]
 -- Writes .scratch/preview/<state>.html, and <state>.png when Edge or Chrome is installed.
 -- Approximate: the font is wider than the game's, long lines wrap even where the game cuts them off, buttons
 -- without a size and checkboxes are not drawn, and the other tabs are empty.
 local state = arg[1] or "found"
+StaticPopupDialogs = {}
 local addon={} addon.auction={ready=function() return true end}
 local views = {SessionView = true, WatchView = true, ExportView = true, ForeverForge = true, Auction = true, ForeverPaulraphDE = true}
 for file in io.lines("ForeverPaulraphDE/ForeverPaulraphDE.toc") do
@@ -51,12 +52,13 @@ elseif state == "forge" then
     sniper.status, sniper.paused = "Paused for ForeverForge", {at = -65, reason = "its sniper is running"}
 elseif state == "stopped" then
     sniper.running, sniper.status, session.ended = false, "Stopped", 2
-elseif state == "disenchant" or state == "salvager" then
+elseif state == "disenchant" or state == "salvager" or state == "newsession" then
     sniper.running, sniper.status, session.ended = false, "Stopped", 2
     db.disenchantKey = "F8"
     for i = 1, 5 do session.purchases[i] = {id = i, key = {itemID = i}, name = bagItems[i][1], cost = i == 4 and 33900 or 9900, at = time() - i} end
     for i = 1, 60 do tracker.log:record({id = 90, name = "x", quality = 2, itemLevel = 53, class = 4, tier = "Armor46–50", purchase = {cost = 9400, id = 100 + i}}, i % 5 == 0 and {[16202] = 2} or i == 7 and {[20725] = 1} or {[11176] = 4}, i > 3) end
     tracker.data.sessions[1].started = time() - 260
+    if state == "newsession" then tracker.log:close(); tracker.log:clearWaiting() end
     ui.frame:Show()
     ui.openDisenchant()
 elseif state == "limits" then

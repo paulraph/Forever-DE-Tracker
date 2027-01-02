@@ -74,7 +74,7 @@ After a purchase, the item's other loaded listings (`sniper.listings`) are offer
 **Selling (`Seller.lua`, `SellView.lua`).** Searches prices by itself while the tab is visible, but `post()`, `confirm()` and `cancel()` must only ever be triggered by a click or key press, one stack each. `post(shown)` refuses anything other than what was on screen, and prices older than `priceAge`.
 - At the same price the newest listing sells first, and the game merges equal prices into one row. `db.sell.last[id].others` remembers how much others had listed at that price; more than that now means somebody is in front (`position()`).
 - While the player is clicking (`quiet`), only the reagent on offer, the one after it and sold ones (`notice()`) are searched: any other query makes the next click fail. With nothing on offer, everything is checked every `idleAge`.
-- `price()` never undercuts the player's own listings. Lengths are 2, 8 and 24 hours on Forever, sent as 1, 2 and 3.
+- `price()` undercuts once: not at a price where the player has a stack or already led to (`db.sell.last[id].led`), or it would go down each time others match. Lengths are 2, 8 and 24 hours on Forever, sent as 1, 2 and 3.
 - Answers arrive as events; `onEvent()` returns whether the event was its own, so `AUCTION_HOUSE_SHOW_ERROR` still reaches the Sniper.
 
 **Limits tab (`LimitsView.lua`).** Displays `model.adjustments()`, which shares `itemCap()`, `net()` and `minimum()` with the Sniper. Keep any new rule that changes a cap in those, so that the tab cannot differ from what is applied.

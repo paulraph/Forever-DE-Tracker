@@ -101,14 +101,25 @@ local function testQueue()
     later(seller)
     target = seller:target()
     assert(seller:position(dust) == "covered" and target.price == 2200)
-    -- With the undercut on, 1 copper less, but never below the player's own listings.
+    -- With the undercut on, 1 copper less, but not while the player has a stack at the lowest price.
     db.sell.undercut = true
+    assert(seller:target().price == 2200)
+    rows[dust] = {row(2200, 50)}
+    later(seller)
     assert(seller:target().price == 2199)
     assert(seller:post(seller:target()) and seller:onEvent("AUCTION_HOUSE_AUCTION_CREATED", 8))
     assert(seller:position(dust) == "alone" and not seller:target())
     seller:choose(dust)
     assert(seller:target().price == 2199)
     seller:choose(dust)
+    -- Others match that price: back in front at the same price, also when the own stack is sold, without going down again.
+    for _, listed in ipairs({row(2199, 40, 10), row(2199, 60), row(2199, 90, 10)}) do
+        rows[dust] = {listed}
+        later(seller)
+        assert(seller:target().price == 2199)
+        assert(seller:post(seller:target()) and seller:onEvent("AUCTION_HOUSE_AUCTION_CREATED", 9))
+    end
+    -- Somebody asks less: under them, once.
     rows[dust] = {row(2100, 5), row(2199, 10, 10)}
     later(seller)
     assert(seller:position(dust) == "undercut" and seller:target().price == 2099)

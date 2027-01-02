@@ -104,7 +104,7 @@ The **Sell** tab sells your materials in small stacks. Stop the Sniper, open the
 
 At the same price, the newest listing sells first. So the tab offers a material when you have none listed, when somebody asks less, or when others have joined at your price since your last post. The game does not show the exact order, so this is worked out from the amounts listed.
 
-- **Price**: the same as the lowest, or 1 copper under it. Your own listings are never undercut, and a price under half the usual one is not followed.
+- **Price**: the same as the lowest, or 1 copper under it. Undercutting happens once, to take the lead: when others match you, new stacks stay at that price, and it only goes lower when somebody asks less. A price under half the usual one is not followed.
 - **Low prices**: hold, or also sell, materials at least 5% below their average over up to 14 days. This needs prices from three different days; with ForeverForge Auction installed, its earlier scans count too. Past prices are a guide, not a guarantee.
 - **Wait before posting on top of mine**: how long after your last post a new stack is offered when others have joined at your price, while nobody asks less. No wait by default, up to 10 minutes.
 - **Time**: 2, 8 or 24 hours. The posting fee comes back when the stack sells, and is lost when it expires or is cancelled.

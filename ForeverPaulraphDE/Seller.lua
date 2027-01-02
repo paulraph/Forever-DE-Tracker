@@ -110,12 +110,19 @@ function Seller:position(id)
     return last and last.price == book.low and book.othersAtLow <= last.others and "first" or "covered"
 end
 
--- The price of the next post. It never undercuts the player's own listings, and without any listing uses the usual price.
+-- Whether the player already went under others to reach the lowest price.
+function Seller:led(id)
+    local book, last = self.books[id], self.data.last[id]
+    return last ~= nil and last.led == true and last.price == book.low
+end
+
+-- The price of the next post; the usual price without any listing. Undercutting happens once: at a price the player already
+-- has a stack at, or led to, the newest listing sells first anyway, and going lower each time others match would cascade.
 function Seller:price(id)
     local book = self.books[id]
     if not book then return nil end
     if not book.low then return self.sniper.materials:advice(id).usual and math.floor(self.sniper.materials:advice(id).usual) end
-    return math.max(1, book.othersAtLow > 0 and self.data.undercut and book.low - 1 or book.low)
+    return math.max(1, self.data.undercut and book.mineAtLow == 0 and not self:led(id) and book.low - 1 or book.low)
 end
 
 -- Seconds until another stack may go on top of the player's own, while nobody asks less. Others in front may sell out first.
@@ -221,7 +228,8 @@ function Seller:post(shown)
     local location = ItemLocation:CreateFromBagAndSlot(place.bag, place.slot)
     local hours = self.data.hours
     self.posting = {id = target.id, name = target.name, price = target.price, quantity = target.quantity, at = GetTime(),
-        others = target.price == book.low and book.othersAtLow or 0}
+        others = target.price == book.low and book.othersAtLow or 0,
+        led = book.low ~= nil and (target.price < book.low or self:led(target.id))}
     local ok, warn = pcall(C_AuctionHouse.PostCommodity, location, hours, target.quantity, target.price)
     if not ok then
         self.posting = nil
@@ -314,7 +322,7 @@ function Seller:onEvent(event, argument)
     if event == "AUCTION_HOUSE_AUCTION_CREATED" then
         if not posting then return false end
         if argument then self.auctions[argument] = posting.id end
-        self.data.last[posting.id] = {price = posting.price, others = posting.others, at = time()}
+        self.data.last[posting.id] = {price = posting.price, others = posting.others, led = posting.led or nil, at = time()}
         table.insert(self.data.posts, 1, {at = time(), id = posting.id, price = posting.price, quantity = posting.quantity})
         while #self.data.posts > settings.postsKept do table.remove(self.data.posts) end
         self.status = string.format("Posted %d %s", posting.quantity, posting.name)

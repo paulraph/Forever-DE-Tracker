@@ -2,20 +2,80 @@
 # Double-click install.cmd, or run: powershell -ExecutionPolicy Bypass -File install.ps1
 #   -Local          install the files in this folder instead of the newest version on GitHub
 #   -AddOns <path>  the game's AddOns folder, when it is not found by itself
+#   -Find           only show where the game is found, install nothing
 # Your git branch and unsaved work are not touched, and neither are the addon's saved settings.
-param([switch]$Local, [string]$AddOns)
+param([switch]$Local, [string]$AddOns, [switch]$Find)
 $ErrorActionPreference = 'Stop'
 $name = 'ForeverPaulraphDE'
 $branch = 'develop'
 $repo = $PSScriptRoot
 $temp = Join-Path ([IO.Path]::GetTempPath()) ($name + '-' + [guid]::NewGuid().ToString('N'))
 
+# Whether a folder is the game's _forever_ folder, and not a copy of only some files.
+function Test-Game([string]$path) {
+    (Test-Path -LiteralPath (Join-Path $path 'Interface') -PathType Container) -or [bool](Get-ChildItem -LiteralPath $path -Filter 'Wow*.exe' -File -ErrorAction SilentlyContinue)
+}
+
+# The usual places, on every drive.
+function Find-UsualGame([string[]]$roots) {
+    foreach ($root in $roots) {
+        foreach ($parent in '', 'Program Files (x86)', 'Program Files', 'Blizzard', 'Battle.net', 'Games', 'Games\Blizzard', 'Program Files (x86)\Blizzard', 'Program Files\Blizzard') {
+            $path = [IO.Path]::Combine($root, $parent, 'World of Warcraft', '_forever_')
+            if ((Test-Path -LiteralPath $path -PathType Container) -and (Test-Game $path)) { $path }
+        }
+    }
+}
+
+# Searches the drives level by level, so the nearest folders come first. Stops after the level where the game is
+# found, after $depth levels, or when the time is up.
+function Search-Game([string[]]$roots, [int]$seconds = 60, [int]$depth = 7) {
+    $skip = 'Windows', '$Recycle.Bin', 'System Volume Information', 'Recovery', 'ProgramData', 'AppData', 'node_modules', '.git', 'WindowsApps'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $level = $roots
+    for ($i = 0; $i -lt $depth -and $level; $i++) {
+        $found = @()
+        $next = New-Object 'Collections.Generic.List[string]'
+        foreach ($folder in $level) {
+            if ($clock.Elapsed.TotalSeconds -gt $seconds) { return $found }
+            try {
+                foreach ($child in (New-Object IO.DirectoryInfo $folder).GetDirectories()) {
+                    if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint -or $skip -contains $child.Name) { continue }
+                    if ($child.Name -eq '_forever_' -and (Test-Game $child.FullName)) { $found += $child.FullName }
+                    else { $next.Add($child.FullName) }
+                }
+            } catch { } # A folder that may not be read.
+        }
+        if ($found) { return $found }
+        $level = $next
+    }
+}
+
 try {
     if (-not $AddOns) {
-        $AddOns = @(
-            'C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns',
-            'C:\Program Files\World of Warcraft\_forever_\Interface\AddOns'
-        ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        $roots = [IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and ('Fixed', 'Removable') -contains $_.DriveType } | ForEach-Object { $_.RootDirectory.FullName }
+        $games = @(Find-UsualGame $roots)
+        if (-not $games) {
+            Write-Host "The game is not in a usual folder. Searching your drives ($($roots -join ', ')), for up to a minute..."
+            $games = @(Search-Game $roots)
+        }
+        if ($Find) {
+            if ($games) { $games | ForEach-Object { Write-Host "Found: $_" } } else { Write-Host 'The game was not found.' }
+            return
+        }
+        $game = $games | Select-Object -First 1
+        if ($games.Count -gt 1) {
+            Write-Host 'The game was found in more than one place:'
+            for ($i = 0; $i -lt $games.Count; $i++) { Write-Host "  $($i + 1). $($games[$i])" }
+            $answer = Read-Host 'Type the number to install to'
+            $number = 0
+            if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $games.Count) { throw 'That is not a number in the list. Nothing was installed.' }
+            $game = $games[$number - 1]
+        }
+        if ($game) {
+            $AddOns = Join-Path $game 'Interface\AddOns'
+            # Missing until the first addon is installed.
+            if (-not (Test-Path -LiteralPath $AddOns)) { New-Item -ItemType Directory -Path $AddOns -Force | Out-Null }
+        }
     }
     if (-not $AddOns -or -not (Test-Path -LiteralPath $AddOns)) {
         throw 'The AddOns folder was not found. Run: install.cmd -AddOns "D:\your\path\_forever_\Interface\AddOns"'

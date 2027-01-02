@@ -77,7 +77,11 @@ On Windows, with the install script:
 To update, repeat steps 3 and 4: the script always gets the newest version from GitHub (`develop`). It does not touch your branch, unsaved work or addon settings.
 
 - `install.cmd -Local` installs the files in the folder as they are.
-- `install.cmd -AddOns "<path>"` is for a game in another place. Give the path of its `Interface\AddOns` folder.
+- The script looks for the game in the usual folders on every drive, then searches the drives for up to a minute. If it finds more than one, it asks which to use.
+- `install.cmd -Find` only shows where the game is found.
+- `install.cmd -AddOns "<path>"` is for a game it does not find. Give the path of its `Interface\AddOns` folder.
+
+The script does not update itself. To get a newer script, run `git pull` in the folder.
 
 To install a release instead:
 

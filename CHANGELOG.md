@@ -8,6 +8,7 @@
 - Lower the maximum buyout of items whose own disenchants (5 or more) returned less than their tier, leaving at least 15 silver expected profit. Items that returned very little are in effect no longer bought.
 - Keep at least 10 silver expected profit, whatever a tier's setting.
 - Add a **Combine** switch beside Lesser Eternal Essence. On (default), a Lesser counts as a third of a Greater Eternal Essence; off, at its own price. It applies to maximum buyouts, the Sniper, the ForeverForge export and disenchant results. Before, only armor 46–50 counted it as Greater.
+- Find the game on any drive in the Windows install script: first in the usual folders, such as `E:\Blizzard\World of Warcraft`, then by searching the drives.
 - Open the window only with `/prde`. To open it by itself at the Auction House, as before, switch on **Open with AH** at the bottom left.
 - Share the Auction House with Forever Paulraph Cooking: neither addon searches or buys while the other one does.
 - Add a Disenchant tab, which replaces Disenchantry for disenchanting. It lists the equipment in your bags and disenchants the next item on a click or a key of your choice. Type `/prde de` to open it anywhere.

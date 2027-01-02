@@ -84,9 +84,12 @@ function Sniper:reload(target, limits)
 end
 
 -- Offers the next listing of the item just bought from the results already loaded.
-function Sniper:offerNext()
+-- With bought, only one that looks the same on screen; any other stays loaded for after the usual delay.
+function Sniper:offerNext(bought)
     local listings, limits = self.listings, self:limits()
     while listings[1] do
+        local nextUp = listings[1]
+        if bought and (nextUp.cost ~= bought.cost or nextUp.revenue ~= bought.revenue or nextUp.name ~= bought.name) then return end
         if GetTime() - listings.at > config.listingMaxAge then
             self:prioritize(listings[1].key, listings[1].cost, listings[1].group .. listings[1].band)
             break
@@ -227,17 +230,18 @@ function Sniper:limits()
     return limits, highest, unprofitable
 end
 
--- An item whose own disenchants brought less than its tier is limited by them instead; one that hardly returns anything
--- ends up with a limit no seller asks. A good record never raises a limit. limit is only kept for one pass.
+-- An item whose own disenchants brought less than its tier gets a lower limit, more so the more of them there are; one that
+-- keeps returning hardly anything ends up with a limit no seller asks. A good record never raises a limit. limit is only kept for one pass.
 function Sniper:itemLimit(limit, item)
     if not item.id then return limit end
     limit.items = limit.items or {}
     local key = item.id .. ":" .. item.itemLevel
     if not limit.items[key] then
         local db = self.scanner.db
-        local net = model.itemRecord(db, item.id, item.itemLevel, item.group)
+        local net, count = model.itemRecord(db, item.id, item.itemLevel, item.group)
         if net and net < limit.revenue then
-            limit.items[key] = {cap = model.itemCap(limit.formula, db, limit.cap, net), revenue = math.floor(net)}
+            local cap, revenue = model.itemCap(limit.formula, db, limit.cap, limit.revenue, net, count)
+            limit.items[key] = {cap = cap, revenue = revenue}
         else
             limit.items[key] = limit
         end
@@ -733,7 +737,8 @@ function Sniper:skip()
     self.status = "Skipped for this session unless it gets cheaper"
 end
 
-function Sniper:buy()
+-- direct: bought with the buy key, where one press is one event, so the next listing at the same price needs no delay.
+function Sniper:buy(direct)
     local target = self.candidate
     if not self:canBuy() or not target or not self.scanner.opened or addon.foreverForge.busy() or select(2, self.scanner:getStatus()) then return end
     if GetTime() - target.seen > 15 then self:clearCandidate("expired"); return end
@@ -756,6 +761,7 @@ function Sniper:buy()
     local ok, err = pcall(C_AuctionHouse.PlaceBid, fresh.id, fresh.cost)
     self.nextAt = math.max(self.nextAt, GetTime() + (self.listings and config.nextListingDelay or config.sniperQueryInterval))
     self.status = ok and "Purchase submitted — continuing search" or "Purchase uncertain — review after session"
+    if direct and ok and self.listings then self:offerNext(fresh) end
 end
 
 -- Marks the oldest unanswered purchase as failed. The game does not say which one an error is about,

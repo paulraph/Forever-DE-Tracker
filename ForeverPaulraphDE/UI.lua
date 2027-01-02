@@ -404,7 +404,7 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter, seller)
     -- A window under the cursor can keep a mouse button from reaching its binding.
     frame:SetScript("OnMouseDown", function(_, pressed)
         local key = addon.BuyKey.active(db)
-        if sniper.running and key and addon.BuyKey.name(pressed) == key then self.nativeView.purchase() end
+        if sniper.running and key and addon.BuyKey.name(pressed) == key then self.nativeView.press() end
     end)
     -- A found item, shown beside the title while another tab is open.
     local offer = button(frame, "", 352, -8, 362, function() self.nativeView.purchase() end, nil, "start", 36)

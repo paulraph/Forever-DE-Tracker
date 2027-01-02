@@ -12,6 +12,7 @@ addon.config = {
     -- An item valued by its own record must leave at least recordProfit, in copper.
     recordTier = 30,
     recordItem = 5,
+    recordFull = 60, -- disenchants of an item before its own record counts fully; fewer lower its limit in proportion
     recordProfit = 1500,
     maxAge = 90,
     queryInterval = 3,
@@ -21,6 +22,9 @@ addon.config = {
     sniperQueryInterval = 0.75,
     -- Pause before offering the next listing, so one flick of the mouse wheel cannot buy twice.
     nextListingDelay = 1,
+    -- The buy key skips that pause for listings at the same price. Presses closer together than this count as one:
+    -- a mouse button can reach the addon through its binding and through the window.
+    keyPressGap = 0.1,
     -- Listings loaded longer ago than this are searched again before being offered.
     listingMaxAge = 30,
     -- High priority items: seconds between checks and between repeats of an unchanged price.

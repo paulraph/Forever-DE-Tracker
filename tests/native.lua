@@ -545,6 +545,28 @@ local function testTierCheckboxes()
     view.frame.OnMouseWheel(view.frame, 1)
     view.purchase()
     assert(purchases == 7)
+    -- Neither does the buy key, however often it is pressed.
+    for _ = 1, 3 do
+        clock = clock + 1
+        view.press()
+    end
+    assert(purchases == 7)
+    -- The buy key goes on to an identical listing at once; one press arriving twice still buys once.
+    local usualBuy, usualBuyable = native.buy, native.buyable
+    native.buyable = function(self) return self.candidate end
+    native.buy = function(self, direct)
+        assert(direct == true)
+        purchases = purchases + 1
+        self.candidate = {}
+    end
+    found()
+    clock = clock + 1
+    view.press(); view.press()
+    assert(purchases == 8)
+    clock = clock + addon.config.keyPressGap + 0.01
+    view.press()
+    assert(purchases == 9)
+    native.buy, native.buyable = usualBuy, usualBuyable
     -- Only an affordable item is on offer.
     session:start(50)
     native.running, native.refreshAt, native.candidate = true, clock + 100, {cost = 500000}

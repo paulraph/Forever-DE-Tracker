@@ -14,6 +14,7 @@ addon.SniperView = {new = function(frame, sniper)
     native.updateKey = function() keyUpdates = keyUpdates + 1 end
     native.updateOffer = function() return sniper.candidate end
     native.purchase = function() bought = bought + 1 end
+    native.press = native.purchase
     native.onMouseWheel = function() scrolled = scrolled + 1 end
     return native
 end}

@@ -95,13 +95,15 @@ function View:renderItem(row, item)
     row.name:SetText(name)
     row.before:SetText(money(item.before))
     row.after:SetText(item.after <= 1 and "Not bought" or money(item.after))
-    row.reason:SetText(string.format("%d returned %s each, tier %s", item.count, money(item.own), money(item.usual)))
+    row.reason:SetText(string.format("%d returned %s each, tier %s: counts %.0f%%", item.count, money(item.own), money(item.usual), item.share * 100))
     local profit = math.max(config.recordProfit, model.minimum(item.tier, self.db, item.own))
     row.lines = {
         string.format("Tier: %s %s, %s after the AH cut", item.tier.group, item.tier.level, money(item.usual)),
         string.format("Your %d of this item: %s on average", item.count, money(item.own)),
         string.format("- minimum profit: %s (at least %s for an adjusted item)", money(profit), money(config.recordProfit)),
-        "= maximum buyout: " .. (item.after <= 1 and "too low to buy" or money(item.after)) .. ", instead of " .. money(item.before),
+        "= its own maximum: " .. (item.full <= 1 and "too low to buy" or money(item.full)),
+        string.format("%d of %d disenchants: %.0f%% of the way from %s to there", math.min(item.count, config.recordFull), config.recordFull, item.share * 100, money(item.before)),
+        "= maximum buyout: " .. (item.after <= 1 and "too low to buy" or money(item.after)),
     }
 end
 
@@ -115,6 +117,6 @@ function View:render()
     self.previous:SetEnabled(self.page > 1)
     self.next:SetEnabled(self.page < pages)
     for index, row in ipairs(self.items) do self:renderItem(row, items[(self.page - 1) * pageSize + index]) end
-    self.note:SetText(string.format("An item is adjusted from %d disenchants. Results only ever lower a maximum. Lesser Eternal Essence counts as %s.",
-        config.recordItem, db.combineEssence and "a third of a Greater" or "its own price"))
+    self.note:SetText(string.format("An item is lowered from %d disenchants, a little at first and fully at %d. Nothing raises a maximum. Lesser Eternal Essence counts as %s.",
+        config.recordItem, config.recordFull, db.combineEssence and "a third of a Greater" or "its own price"))
 end

@@ -2,10 +2,11 @@
 
 ## Unreleased
 
+- Buy several listings of an item at the same price without a pause: with the buy key, the next one is ready at once. Each press still buys one. Scrolling and clicking keep the one-second pause, so a flick of the wheel cannot buy twice.
 - Turn the Sell tab into a tool that sells materials in small stacks. It offers the next stack with its price and posting fee, and posts it on a click or a **Sell key**. At the same price the newest listing sells first, so it offers another stack when others have joined in front of yours. Choose the lowest price or 1 copper less, the stack size per material and the listing time, and cancel undercut listings one per click.
 - Add a Limits tab: every tier and item whose maximum buyout your own results lower, with the maximum before and after. Hover a line for the calculation.
 - Never value a tier above what your own disenchants returned. Once 30 are recorded with the Salvager, the lower of the usual yields and your average sets the maximum buyout. Hover a minimum profit to see when yours is used.
-- Lower the maximum buyout of items whose own disenchants (5 or more) returned less than their tier, leaving at least 15 silver expected profit. Items that returned very little are in effect no longer bought.
+- Lower the maximum buyout of items whose own disenchants returned less than their tier: a little from 5 disenchants, fully from 60, where it leaves at least 15 silver expected profit. Items that keep returning very little are in effect no longer bought.
 - Keep at least 10 silver expected profit, whatever a tier's setting.
 - Add a **Combine** switch beside Lesser Eternal Essence. On (default), a Lesser counts as a third of a Greater Eternal Essence; off, at its own price. It applies to maximum buyouts, the Sniper, the ForeverForge export and disenchant results. Before, only armor 46–50 counted it as Greater.
 - Find the game on any drive in the Windows install script: first in the usual folders, such as `E:\Blizzard\World of Warcraft`, then by searching the drives.

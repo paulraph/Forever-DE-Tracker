@@ -53,12 +53,24 @@ Armor 46–50 is the exception: its implied split is 75 / 23 / 2. The essence yi
 The configured yields are never trusted above the player's own results (`db.disenchant`, with the Salvager only):
 
 - **Tier:** with `recordTier` (30) disenchants, `model.net()` is the lower of `model.configuredNet()` and `model.tierRecord()`. It is revalued at current prices and applies to caps, the export, and the averages results are compared with.
-- **Item:** with `recordItem` (5) disenchants, `Sniper:itemLimit()` uses the item's own average when it is below the tier, and keeps at least `recordProfit` (15 silver). Only the Sniper can do this; a ForeverForge target covers a whole tier.
+- **Item:** from `recordItem` (5) disenchants, an item whose own average is below its tier moves from the tier's limit towards its own, by `count / recordFull` (60). Its own limit keeps at least `recordProfit` (15 silver). `model.itemCap()` does this for the Sniper and the Limits tab. A ForeverForge target covers a whole tier.
 - **Floor:** `minimumProfit` (10 silver) is the least any setting can leave.
 
 A good record never raises a cap. This makes every purchase profitable on average by both sources. It cannot rule out a losing session: 75% of armor gives only dust, which alone is worth less than most items cost.
 
-**The item rule is a choice for caution, not a proven gain.** On 1 January 2027, essence rates differed between items of a tier no more than chance (chi-square 23.5 on 32 degrees of freedom for armor 46–50, 28.2 on 27 for 51–55). Items with a below-average record returned 97% of average afterwards, the others 104%. Replaying 280 disenchants of 31 December and 1 January with only earlier records: the tier rule and floor alone kept 217 for +33.7g, with the item rule at 5 kept 168 for +32.9g; unrestricted they made +44.9g on 504g. An item it blocks is no longer bought, so its record hardly changes. Raise `recordItem` if too little is found.
+**The item rule is a choice for caution, not a proven gain.** On 1 January 2027, essence rates differed between items of a tier no more than chance (chi-square 23.5 on 32 degrees of freedom for armor 46–50, 28.2 on 27 for 51–55). Items with a below-average record returned 97% of average afterwards, the others 104%. Replaying 280 disenchants of 31 December and 1 January with only earlier records: the tier rule and floor alone kept 217 for +33.7g, with the item rule at 5 kept 168 for +32.9g; unrestricted they made +44.9g on 504g. An item it blocks is no longer bought, so its record hardly changes.
+
+It became gradual after a session in which 20 Runecloth Headbands, about one unlucky batch in eight, dropped from 147s to 103s at once. Replaying 1,006 recorded disenchants at the prices of 1 January 2027:
+
+| Item rule | Kept | Profit | What the refused items really made |
+| --- | --- | --- | --- |
+| None | 1,006 | +202.6g on 1,341g | |
+| Full at once (before) | 812 | +174.4g on 1,106g | +28.3g |
+| Full at 30 | 829 | +179.9g on 1,127g | +22.7g |
+| **Full at 60** | 841 | +181.3g on 1,141g | +21.3g |
+| Full at 100 | 848 | +176.6g on 1,150g | +26.0g |
+
+The differences between the strengths are within luck. Without an item rule the total would have been highest.
 
 ## Lesser Eternal Essence
 

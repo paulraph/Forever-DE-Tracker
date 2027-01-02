@@ -207,7 +207,8 @@ end
 -- The same for one item.
 function model.itemRecord(db, id, itemLevel, group)
     local class = group == "Weapons" and 2 or 4
-    return model.recordedNet(db, record(db, "items")[table.concat({id, 2, itemLevel, class, "salvager"}, ":")], config.recordItem)
+    local sample = record(db, "items")[table.concat({id, 2, itemLevel, class, "salvager"}, ":")]
+    return model.recordedNet(db, sample, config.recordItem), type(sample) == "table" and sample.count or 0
 end
 
 -- Expected revenue after the AH cut at the last scanned prices, however old, or nil when one is missing.
@@ -229,13 +230,17 @@ function model.configuredNet(formula, db)
 end
 
 -- Returns the maximum buyout, its state and the expected revenue after the AH cut.
--- The maximum buyout of an item with a worse record than its tier. tierCap is the maximum of the tier.
-function model.itemCap(formula, db, tierCap, net)
-    return math.max(1, math.floor(math.min(tierCap, net - math.max(config.recordProfit, model.minimum(formula, db, net)))))
+-- The maximum buyout and revenue of an item with a worse record than its tier, whose maximum is tierCap and revenue tierNet.
+-- A few poor disenchants are mostly luck, so the limit moves from the tier's to the item's own as count grows. The third
+-- result is how far it has moved, the fourth the limit at the full record.
+function model.itemCap(formula, db, tierCap, tierNet, net, count)
+    local share = math.min(1, count / config.recordFull)
+    local full = math.min(tierCap, net - math.max(config.recordProfit, model.minimum(formula, db, net)))
+    return math.max(1, math.floor(tierCap - share * (tierCap - full))), math.floor(tierNet - share * (tierNet - net)), share, math.max(1, math.floor(full))
 end
 
 -- What the player's own results change about the maximum buyouts, at the last scanned prices, for display.
--- tiers: {formula, count, usual, own, before, after, lowered}; items: {name, count, usual, own, before, after, tier}, the
+-- tiers: {formula, count, usual, own, before, after, lowered}; items: {name, count, usual, own, before, after, share, full, tier}, the
 -- largest change first. usual and own are revenue after the AH cut, before and after the maximum buyouts.
 function model.adjustments(db)
     local tiers, items, byKey = {}, {}, {}
@@ -256,8 +261,10 @@ function model.adjustments(db)
         local tier = group and byKey[group .. tostring(model.band(model.disenchantLevel(tonumber(itemLevel))))]
         local own = tier and tier.net and tier.after >= 1 and model.itemRecord(db, tonumber(id), tonumber(itemLevel), group)
         if own and own < math.floor(tier.net) then
+            local before = math.floor(tier.after)
+            local after, _, share, full = model.itemCap(tier.formula, db, before, tier.net, own, sample.count)
             items[#items + 1] = {id = tonumber(id), name = sample.name, count = sample.count, usual = tier.net, own = own, tier = tier.formula,
-                before = math.floor(tier.after), after = model.itemCap(tier.formula, db, math.floor(tier.after), own)}
+                before = before, after = after, share = share, full = full}
         end
     end
     table.sort(items, function(a, b)

@@ -78,12 +78,22 @@ local function testItemRecords()
         db.disenchant.items[id .. ":2:" .. itemLevel .. ":2:salvager"] = {count = count, materials = {[16204] = {total = count * each}}}
     end
     db.disenchant = {items = {}}
-    recorded(1, 5, 1); recorded(2, 4, 0.1); recorded(3, 5, 50); recorded(4, 5, 0.1)
+    local full = config.recordFull
+    recorded(1, full, 1); recorded(2, 4, 0.1); recorded(3, full, 50); recorded(4, 2 * full, 0.1)
     local net = 9500
     local limit = sniper:valuation("item:1")
     assert(limit.revenue == net and limit.cap == net - math.max(config.recordProfit, db.minProfit["Weapons51–55"] * 100) and limit.cap < tier.cap)
     assert(sniper:valuation("item:2").cap == tier.cap and sniper:valuation("item:3").cap == tier.cap and sniper:valuation("item:3").revenue == tier.revenue)
     assert(sniper:valuation("item:4").cap == 1) -- hardly returns anything
+    -- Few disenchants lower it a little, more of them further.
+    local previous = tier
+    for _, count in ipairs({5, 20, 40}) do
+        recorded(5, count, 1)
+        local some = sniper:valuation("item:5")
+        assert(some.cap < previous.cap and some.cap > limit.cap and some.revenue < previous.revenue and some.revenue > net)
+        assert(math.abs(some.cap - (tier.cap - count / full * (tier.cap - limit.cap))) <= 1)
+        previous = some
+    end
     -- The same price buys another item, but not this one.
     assert(session:start(1000))
     assert(not sniper:entry({itemID = 1}, listing(11, limit.cap + 1)) and sniper:entry({itemID = 2}, listing(12, limit.cap + 1)))
@@ -309,6 +319,48 @@ local function testNextListing()
     sniper.listings.at = clock - config.listingMaxAge
     sniper:buy()
     assert(step(sniper, 1.1).kind == "item" and not sniper.candidate)
+end
+
+-- The buy key goes straight on to listings at the same price, one per press.
+local function testBuyKeyListings()
+    local sniper, session = setup()
+    sniper:start()
+    sniper.watchAt = math.huge
+    local function find(...)
+        listings = {...}
+        sniper:clearCandidate()
+        sniper.request = {kind = "item", key = {itemID = 1}, at = clock}
+        sniper:receive("ITEM_SEARCH_RESULTS_UPDATED", {itemID = 1})
+    end
+    find(listing(30, 100), listing(31, 100), listing(32, 100), listing(33, 200))
+    local queries, budget = #sent, session:remaining()
+    sniper:buy(true)
+    assert(bids == 1 and sniper.candidate and sniper.candidate.cost == 100)
+    sniper:buy(true)
+    assert(bids == 2 and sniper.candidate and sniper.candidate.cost == 100)
+    -- Another price waits as usual.
+    sniper:buy(true); sniper:buy(true); sniper:tick()
+    assert(bids == 3 and not sniper.candidate and #sniper.listings == 1 and session:remaining() == budget - 300)
+    step(sniper, config.nextListingDelay + 0.1)
+    assert(sniper.candidate.id == 33 and #sent == queries)
+    -- A listing that disappeared is passed over, but not for one at another price.
+    find(listing(40, 100), listing(41, 100), listing(42, 200))
+    local first = sniper.candidate.id
+    for i = #listings, 1, -1 do
+        if listings[i].auctionID ~= first and listings[i].auctionID ~= 42 then table.remove(listings, i) end
+    end
+    sniper:buy(true)
+    assert(bids == 4 and not sniper.candidate and #sniper.listings == 1)
+    -- The wheel and clicks keep the delay at the same price.
+    find(listing(50, 100), listing(51, 100))
+    sniper:buy(false); sniper:buy(false)
+    assert(bids == 5 and not sniper.candidate)
+    -- While the Auction House is throttled, a press buys nothing and keeps the offer.
+    find(listing(60, 100), listing(61, 100))
+    sniper:buy(true)
+    C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+    sniper:buy(true)
+    assert(bids == 6 and sniper.candidate)
 end
 
 local function testFailedPurchases()
@@ -694,6 +746,7 @@ testDeadEnds()
 testRefreshKeepsQueue()
 testDealDuringRefresh()
 testNextListing()
+testBuyKeyListings()
 testFailedPurchases()
 testSkipMemory()
 testPause()

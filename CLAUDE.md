@@ -49,7 +49,7 @@ A found item can be bought from every tab: `SniperView:updateOffer()` runs on ea
 
 **Buy key (`BuyKey.lua`).** `KeyBinding.lua` is the shared part for the buy key and the disenchant key. `db.buyKey` is an override binding on a hidden button, set only while `sniper.running` and `db.buyKeyOn` (use `BuyKey.active()`). Bindings cannot change in combat, so `UI:render()` calls `update()` every time, also while the window is hidden. It is player input like a click: never trigger it from code or a timer.
 
-After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice.
+After a purchase, the item's other loaded listings (`sniper.listings`) are offered without a new query, but only after `nextListingDelay`: one wheel flick fires several events and must not buy twice. The buy key (`view.press()`, `buy(true)`) skips that delay for listings with the same name, price and revenue; presses within `keyPressGap` count as one, because a mouse button can arrive through both its binding and the window.
 
 **Out of money.** `checkMoney()` pauses when the budget or bag gold left is below `minimumFunds` of the lowest enabled maximum buyout; `sniper.paused.short` (`"budget"` or `"bags"`) tells this pause from a ForeverForge one, which takes precedence. It first waits for unanswered purchases, which may return their budget. `setBudget()` also changes `db.sessionBudget`, so Continue keeps the raised total.
 

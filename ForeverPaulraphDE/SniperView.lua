@@ -113,14 +113,23 @@ function View.new(parent, sniper, session, widgets, palette)
         self:render()
     end, nil, nil, 20)
     -- Buys only the item last shown, so a scroll never buys one that just replaced it.
-    local function buy()
+    local function purchase(direct)
         if not self.offer or self.offer ~= sniper.candidate then return end
-        local ok, err = pcall(sniper.buy, sniper)
+        local ok, err = pcall(sniper.buy, sniper, direct)
         if not ok then
             sniper:recover(err)
         end
+        return true
     end
+    local function buy() purchase(false) end
     self.purchase = buy
+    -- The buy key. An identical listing offered by the purchase counts as shown, so the next press can buy it.
+    self.press = function()
+        local now = GetTime()
+        if self.pressedAt and now - self.pressedAt < addon.config.keyPressGap then return end
+        self.pressedAt = now
+        if purchase(true) then self:updateOffer() end
+    end
     -- The tile shows what the Sniper found, or why there is nothing, and buys the found item when clicked.
     local tile = button(opportunity, "", 14, -21, 318, buy, nil, "normal", 76)
     self.buy = tile
@@ -155,8 +164,7 @@ function View.new(parent, sniper, session, widgets, palette)
     local footer = CreateFrame("Frame", nil, opportunity)
     footer:SetSize(410, 160)
     self.footer = footer
-    self.purchase = buy
-    self.key = addon.BuyKey.new(sniper, function() self.purchase() end)
+    self.key = addon.BuyKey.new(sniper, function() self.press() end)
     self.keyButton = button(footer, "", 14, 0, 318, function() end, nil, nil, 24)
     self.keySwitch = button(footer, "", 338, 0, 60, function() end, nil, nil, 24)
     self.key:attach(self.keyButton, self.keySwitch)

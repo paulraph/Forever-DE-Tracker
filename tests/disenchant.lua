@@ -52,6 +52,7 @@ end
 local function fresh(saved)
     local db = model.initialize(saved)
     for _, reagent in ipairs(addon.config.reagents) do db.prices[reagent.id] = {price = 1000, at = now} end
+    db.combineEssence = false -- every reagent is worth the same here
     db.nativeSessions = db.nativeSessions or {}
     return addon.Disenchanter.new(db), db
 end
@@ -135,6 +136,10 @@ do
     assert(#session.entries == 1 and not tracker.cast)
     local entry = session.entries[1]
     assert(entry.materials[11176] == 3 and entry.materials[16202] == 1 and entry.tier == "Armor46–50" and entry.salvager and entry.cost == 2000 and entry.auction == 21)
+    -- With the switch on, the Lesser in it is worth a third of a Greater.
+    db.combineEssence = true
+    assert(near(tracker.log:value(entry.materials), (3 + 1 / 3) * 950))
+    db.combineEssence = false
     assert(entry.value == 3800 and entry.expected == math.floor(model.net(addon.config.formulas[1], db)))
     assert(db.nativeSessions[1].purchases[1].disenchanted == now)
     -- Still in the bags while its loot is open, but not offered again.

@@ -73,7 +73,7 @@ local function kind(salvager) return salvager and "salvager" or "normal" end
 function Log:value(materials)
     local value, complete = 0, true
     for id, quantity in pairs(materials) do
-        local price = model.price(self.db, id, 0)
+        local price = model.unitValue(self.db, id, 0)
         if price then value = value + price * quantity else complete = false end
     end
     return value * (1 - config.auctionFee), complete

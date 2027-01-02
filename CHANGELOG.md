@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Turn the Sell tab into a tool that sells materials in small stacks. It offers the next stack with its price and posting fee, and posts it on a click or a **Sell key**. At the same price the newest listing sells first, so it offers another stack when others have joined in front of yours. Choose the lowest price or 1 copper less, the stack size per material and the listing time, and cancel undercut listings one per click.
+- Add a Limits tab: every tier and item whose maximum buyout your own results lower, with the maximum before and after. Hover a line for the calculation.
+- Never value a tier above what your own disenchants returned. Once 30 are recorded with the Salvager, the lower of the usual yields and your average sets the maximum buyout. Hover a minimum profit to see when yours is used.
+- Lower the maximum buyout of items whose own disenchants (5 or more) returned less than their tier, leaving at least 15 silver expected profit. Items that returned very little are in effect no longer bought.
+- Keep at least 10 silver expected profit, whatever a tier's setting.
+- Add a **Combine** switch beside Lesser Eternal Essence. On (default), a Lesser counts as a third of a Greater Eternal Essence; off, at its own price. It applies to maximum buyouts, the Sniper, the ForeverForge export and disenchant results. Before, only armor 46–50 counted it as Greater.
 - Open the window only with `/prde`. To open it by itself at the Auction House, as before, switch on **Open with AH** at the bottom left.
 - Share the Auction House with Forever Paulraph Cooking: neither addon searches or buys while the other one does.
 - Add a Disenchant tab, which replaces Disenchantry for disenchanting. It lists the equipment in your bags and disenchants the next item on a click or a key of your choice. Type `/prde de` to open it anywhere.
@@ -14,7 +20,7 @@
 - Show market values and maximum buyouts beside the Sniper in one wider window; tabs now switch only the right side.
 - Play a sound when an item is ready to buy. Choose Whisper (default), Ready check, Raid warning, Coins, Quest complete, Abandon quest or Off in the Sniper; the choice is saved.
 - Replace the profit buffer with a minimum profit after the Auction House fee: a global percentage (7% by default), which each tier can replace with its own percentage or silver amount. The previous buffer setting is not carried over.
-- Show each tier's minimum both as a percentage and in silver, with the value not in use locked, and a bar comparing your profit with the most you would pay. A tier's own values are kept when switching. Silver amounts start at 8 / 15 / 25 for armor and 12 / 30 / 45 for weapons.
+- Show each tier's minimum both as a percentage and in silver, with the value not in use locked, and a bar comparing your profit with the most you would pay. A tier's own values are kept when switching. Silver amounts start at 10 / 15 / 25 for armor and 12 / 30 / 45 for weapons.
 - Show "No profit" for tiers that cannot reach their minimum, and leave them out of Sniper and ForeverForge targets.
 - Correct the Greater Eternal Essence yield at required level 56–60 (2–3 per disenchant, not 1–3). Maximum buyouts for armor and weapons in that band rise.
 - Show the equipment tier of a found item beside its profit. Hover a minimum profit to see what the cheapest listing in the last search would earn.

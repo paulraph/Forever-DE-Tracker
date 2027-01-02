@@ -16,6 +16,7 @@ Log.lua
 Materials.lua
 SoundFocus.lua
 Sniper.lua
+Seller.lua
 ExportView.lua
 KeyBinding.lua
 BuyKey.lua
@@ -25,6 +26,7 @@ Disenchanter.lua
 SniperView.lua
 SessionView.lua
 WatchView.lua
+LimitsView.lua
 SellView.lua
 DisenchantButton.lua
 DisenchantView.lua

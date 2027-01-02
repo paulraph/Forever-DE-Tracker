@@ -86,6 +86,13 @@ function Scanner:finish(phase, price, message, delay)
     self:note(request.name .. ": " .. message)
 end
 
+-- A price another module of this addon looked up. Only complete results count towards the daily average.
+function Scanner:observe(id, price, full)
+    self.db.prices[id] = { price = price, at = time(), partial = not full }
+    self.phase[id] = full and "ready" or "partial"
+    if full and self.onPrice then self.onPrice(id, price) end
+end
+
 function Scanner:receive(kind, argument)
     if not self.pending then
         return

@@ -10,7 +10,7 @@ Run everything from the repository root; tests load modules by relative path.
 
 ```sh
 bash scripts/validate.sh    # what CI runs: luac5.1 syntax check, TOC file check, tests
-lua5.1 tests/run.lua        # all tests (also loads tests/native.lua, tests/watch.lua, tests/disenchant.lua and tests/ui.lua)
+lua5.1 tests/run.lua        # all tests (also loads tests/native.lua, tests/watch.lua, tests/disenchant.lua, tests/sell.lua and tests/ui.lua)
 lua5.1 tests/native.lua     # Sniper/Session/SniperView tests only
 ```
 
@@ -28,15 +28,16 @@ There is no test framework or per-test filter: tests are plain `assert`s in sequ
 
 Every file receives the private namespace via `local _, addon = ...` and attaches its module to it. Load order is the TOC order, and modules capture dependencies such as `addon.config` at load time. A new file must be added to `ForeverPaulraphDE.toc`, which also drives release packaging (file names must match `^[A-Za-z]+\.lua$`).
 
-`ForeverPaulraphDE.lua` wires everything together: it creates the objects on `ADDON_LOADED`, runs a 0.25s ticker that calls `scanner:tick()` / `sniper:tick()` and then `ui:render()`, and routes AH events. Views are polled: `render()` re-reads state every tick, and only visible views are rendered. The market is always visible on the left; tabs switch the right pane (Sniper, Session, High prio, Sell, Disenchant, Export).
+`ForeverPaulraphDE.lua` wires everything together: it creates the objects on `ADDON_LOADED`, runs a 0.25s ticker that calls `scanner:tick()` / `sniper:tick()` and then `ui:render()`, and routes AH events. Views are polled: `render()` re-reads state every tick, and only visible views are rendered. The market is always visible on the left; tabs switch the right pane (Sniper, Session, High prio, Sell, Disenchant, Limits, Export).
 
-**One AH query stream, three possible owners.** The Scanner, the Sniper and the external ForeverForge addon must never query at once:
+**One AH query stream, four possible owners.** The Scanner, the Sniper, the Seller and the external ForeverForge addon must never query at once:
 - While `sniper.running`, the main ticker does not tick the scanner. For its periodic price refresh, the Sniper sets `refreshing`, starts the scanner in `once` mode and ticks it itself. Result events go to the scanner during a refresh and to the Sniper otherwise.
+- The Seller only works while the Sell tab is visible and nobody else is active (`seller:blocked()`).
 - When `foreverForge.busy()`, the scanner stops, the Sniper pauses (`sniper.paused`, session stays open, resumes after `pauseSettle` quiet seconds), and events are ignored.
 - `foreverForge.busy()` also covers other addons that register in the global `ForeverPaulraphAuction` table, such as Forever Paulraph Cooking; `foreverForge.register()` adds this addon to it. Cooking only starts when this addon is idle, so the Sniper is refused a start rather than paused by it.
 - Both keep a single outstanding request (`scanner.pending`, `sniper.request`), check `auction.ready()` before sending, and discard results that don't match it.
 
-**Pricing.** `Config.lua` holds the reagents and the six formulas (group × level band). `model.threshold()` returns a value plus a state: `ready`, `partial`, `stale`, `missing`, `failed` or `unprofitable` (cannot reach its minimum profit), plus revenue after the AH cut. `db.profitMode[key]` says how a tier sets its minimum profit: `global` (`db.profitPercent` of net revenue), `percent` (its own `db.tierPercent`) or `silver` (its own `db.minProfit`). Exactly one applies; use `model.minimum()`. The values not in use are kept. Yields already include the Arcane Salvager bonus: read `docs/design/pricing.md` before changing the math. The market pane displays `partial` values with `~`, but the Sniper and ForeverForge export must only act on `ready`. Stale age depends on `db.refreshMinutes` (`model.maxAge`). All prices are in copper; budgets are entered in gold.
+**Pricing.** `Config.lua` holds the reagents and the six formulas (group × level band). `model.threshold()` returns a value plus a state: `ready`, `partial`, `stale`, `missing`, `failed` or `unprofitable` (cannot reach its minimum profit), plus revenue after the AH cut. `db.profitMode[key]` says how a tier sets its minimum profit: `global` (`db.profitPercent` of net revenue), `percent` (its own `db.tierPercent`) or `silver` (its own `db.minProfit`). Exactly one applies; use `model.minimum()`. The values not in use are kept. Yields already include the Arcane Salvager bonus: read `docs/design/pricing.md` before changing the math. The market pane displays `partial` values with `~`, but the Sniper and ForeverForge export must only act on `ready`. Stale age depends on `db.refreshMinutes` (`model.maxAge`). `model.net()` is the lower of the configured yields (`configuredNet()`) and the player's recorded average of the tier, `Sniper:itemLimit()` lowers the cap of items with a bad record of their own, and `config.minimumProfit` is a floor under every setting; none of them may raise a cap. `db.combineEssence` values Lesser Essence as a third of a Greater: use `model.unitValue()` for what a reagent is worth and `model.price()` only for the scanned price. All prices are in copper; budgets are entered in gold.
 
 **Tier of an item.** Item level − 5 decides the band, not the required level: use `model.entryBand()` for found or saved items. A browse by required level can therefore return items of another tier.
 
@@ -69,6 +70,14 @@ After a purchase, the item's other loaded listings (`sniper.listings`) are offer
 - `DisenchantButton.lua` is the only secure frame. It is a child of `UIParent` laid over the tile, because inside the window it would make the window protected in combat. `DisenchantView:update()` runs on every `UI:render()`, also while hidden, to arm it or put it away.
 
 **Sell or hold (`Materials.lua`).** `db.priceDays[id][day]` keeps daily averages of complete reagent scans (UTC days). `advice()` compares the last price with them. Recorded purchase revenue is never changed; `worth()` revalues purchases at the last scanned prices. Missing days are filled from ForeverForge through `foreverForge.dailyPrices()`, which is read-only and checks the data shape instead of the version.
+
+**Selling (`Seller.lua`, `SellView.lua`).** Searches prices by itself while the tab is visible, but `post()`, `confirm()` and `cancel()` must only ever be triggered by a click or key press, one stack each. `post(shown)` refuses anything other than what was on screen, and prices older than `priceAge`.
+- At the same price the newest listing sells first, and the game merges equal prices into one row. `db.sell.last[id].others` remembers how much others had listed at that price; more than that now means somebody is in front (`position()`).
+- While the player is clicking (`quiet`), only the reagent on offer, the one after it and sold ones (`notice()`) are searched: any other query makes the next click fail. With nothing on offer, everything is checked every `idleAge`.
+- `price()` never undercuts the player's own listings. Lengths are 2, 8 and 24 hours on Forever, sent as 1, 2 and 3.
+- Answers arrive as events; `onEvent()` returns whether the event was its own, so `AUCTION_HOUSE_SHOW_ERROR` still reaches the Sniper.
+
+**Limits tab (`LimitsView.lua`).** Displays `model.adjustments()`, which shares `itemCap()`, `net()` and `minimum()` with the Sniper. Keep any new rule that changes a cap in those, so that the tab cannot differ from what is applied.
 
 **Clocks.** `time()` is for saved data (price age, sessions); `GetTime()` is for in-session scheduling and timeouts.
 

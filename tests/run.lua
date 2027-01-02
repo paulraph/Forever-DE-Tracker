@@ -2,6 +2,7 @@ local addon = {}
 for _, name in ipairs({"Config", "Model", "Auction", "Scanner"}) do
     assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
 end
+addon.config.minimumProfit = 0 -- its own test sets it; the others check the math below it
 local clock = 0
 function GetTime() return clock end
 function time() return 1000 + clock end
@@ -22,7 +23,7 @@ local expected = {
     (3*2900 + .23*2*.33*41400 + .02*14400)*.95,
     (1.5*1800 + .4*41400 + .05*27100)*.95,
     (3*1800 + .6*41400 + .05*27100)*.95,
-    (1.5*14000 + .8*2900 + .05*14400)*.95,
+    (1.5*41400/3 + .8*2900 + .05*14400)*.95,
     (1.5*41400 + .4*1800 + .05*27100)*.95,
     (2.25*41400 + .8*1800 + .05*27100)*.95,
 }
@@ -55,6 +56,51 @@ for index, formula in ipairs(addon.config.formulas) do
     db.minProfit[formula.group .. formula.level] = 0
 end
 assert(model.money(12345) == "1g 23s 45c")
+-- No setting goes below the lowest minimum profit, and recorded disenchants can only lower what a tier is worth.
+do
+    addon.config.minimumProfit = 1000
+    local formula = addon.config.formulas[3]
+    local key, configured = formula.group .. formula.level, expected[3]
+    local own = model.initialize({minProfit = {[key] = 2}, minProfitVersion = 2, prices = db.prices})
+    assert(own.minProfit[key] == 10 and model.setMinProfit(own, formula, "12") and model.setMinProfit(own, formula, "0") and own.minProfit[key] == 10)
+    for _, mode in ipairs({"silver", "global", "percent"}) do
+        own.profitPercent, own.tierPercent[key], own.profitMode[key] = 0, 0, mode
+        assert(math.abs(model.threshold(formula, own, {}, time()) - (configured - 1000)) < 0.00001)
+    end
+    local function recorded(count, dust) own.disenchant = {tiers = {[key] = {salvager = {count = count, materials = {[16204] = {total = dust}}}}}} end
+    recorded(29, 29)
+    assert(model.net(formula, own) == model.configuredNet(formula, own))
+    recorded(30, 90)
+    local cap, state, net = model.threshold(formula, own, {}, time())
+    assert(math.abs(net - 3 * 1800 * .95) < 0.00001 and math.abs(model.net(formula, own) - net) < 0.00001 and math.abs(cap - (net - 1000)) < 0.00001 and state == "ready")
+    recorded(30, 3000)
+    assert(model.net(formula, own) == model.configuredNet(formula, own))
+    -- Damaged records are ignored.
+    for _, broken in ipairs({5, {tiers = 5}, {tiers = {[key] = 5}}, {tiers = {[key] = {salvager = {count = 50}}}}, {tiers = {[key] = {salvager = {count = 50, materials = {[16204] = 5}}}}}}) do
+        own.disenchant = broken
+        assert(model.net(formula, own) == model.configuredNet(formula, own))
+    end
+    addon.config.minimumProfit = 0
+end
+-- Lesser Essence counts as a third of a Greater, or at its own price when switched off.
+do
+    local armor, weapons, scanned = addon.config.formulas[1], addon.config.formulas[4], db.prices[16203]
+    assert(db.combineEssence == true and model.initialize({combineEssence = false}).combineEssence == false)
+    assert(model.unitValue(db, 16202, time()) == 13800 and model.price(db, 16202, time()) == 14000)
+    -- The state of the price follows the reagent it comes from.
+    assert(select(2, model.threshold(weapons, db, {[16203] = "failed"}, time())) == "failed")
+    assert(select(2, model.threshold(weapons, db, {[16202] = "failed"}, time())) == "ready")
+    db.prices[16203] = {price = 41400, at = time(), partial = true}
+    assert(select(2, model.threshold(armor, db, {}, time())) == "partial")
+    db.combineEssence = false
+    assert(select(2, model.threshold(armor, db, {}, time())) == "ready")
+    db.prices[16203] = nil
+    assert(math.abs(model.threshold(weapons, db, {}, time()) - (1.5*14000 + .8*2900 + .05*14400)*.95) < 0.00001)
+    assert(math.abs(model.net(armor, db) - (3*2900 + .4554*14000 + .02*14400)*.95) < 0.00001)
+    db.combineEssence = true
+    assert(select(2, model.threshold(weapons, db, {}, time())) == "missing" and not model.net(armor, db))
+    db.prices[16203] = scanned
+end
 local function testProfitSettings()
     local key = "Weapons56–60"
     -- Upgrading from 1.2.5: the old buffer is dropped and defaults appear.
@@ -86,7 +132,7 @@ local function testProfitSettings()
     assert(not model.setProfitPercent(saved, "51") and saved.profitPercent == 3)
     -- Malformed saved data falls back to defaults.
     saved = model.initialize({minProfit = {[key] = "x", ["Armor46–50"] = -4}, profitPercent = {}, profitMode = 5, tierPercent = "x"})
-    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 8 and saved.profitPercent == addon.config.profitPercent)
+    assert(saved.minProfit[key] == 45 and saved.minProfit["Armor46–50"] == 10 and saved.profitPercent == addon.config.profitPercent)
     assert(model.initialize({minProfit = "bad"}).minProfit[key] == 45)
     -- Untouched first defaults are replaced once; edited values stay, even when set to an old default later.
     saved = model.initialize({minProfit = {[key] = 40, ["Armor46–50"] = 9}})
@@ -345,4 +391,5 @@ print("PASS: review list only actionable after session ends, duplicate and late 
 
 assert(loadfile("tests/watch.lua"))()
 assert(loadfile("tests/disenchant.lua"))()
+assert(loadfile("tests/sell.lua"))()
 assert(loadfile("tests/ui.lua"))()

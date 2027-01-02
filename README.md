@@ -4,8 +4,8 @@ A fork of [Forever DE Tracker](https://github.com/Findaa/Forever-DE-Tracker) by 
 
 **Know what to buy. Know what to disenchant.**
 
-[![Latest release](https://img.shields.io/github/v/release/paulraph/Forever-DE-Tracker?label=release&color=gold)](https://github.com/paulraph/Forever-DE-Tracker/releases/latest)
-[![Validation](https://github.com/paulraph/Forever-DE-Tracker/actions/workflows/validate.yml/badge.svg?branch=develop)](https://github.com/paulraph/Forever-DE-Tracker/actions/workflows/validate.yml)
+[![Latest release](https://img.shields.io/github/v/release/paulraph/wow-paulraph-disenchant?label=release&color=gold)](https://github.com/paulraph/wow-paulraph-disenchant/releases/latest)
+[![Validation](https://github.com/paulraph/wow-paulraph-disenchant/actions/workflows/validate.yml/badge.svg?branch=develop)](https://github.com/paulraph/wow-paulraph-disenchant/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](https://opensource.org/license/mit)
 
 A lightweight gold-making companion for **World of Warcraft: Forever**. Track enchanting material prices, calculate equipment buyout thresholds and turn your market data into disenchanting opportunities — all inside the game.
@@ -13,8 +13,8 @@ A lightweight gold-making companion for **World of Warcraft: Forever**. Track en
 No spreadsheets. No manual calculations. No external software.
 
 <p align="center">
-  <a href="https://github.com/paulraph/Forever-DE-Tracker/releases">GitHub Releases</a> ·
-  <a href="https://github.com/paulraph/Forever-DE-Tracker/issues">Report an issue</a>
+  <a href="https://github.com/paulraph/wow-paulraph-disenchant/releases">GitHub Releases</a> ·
+  <a href="https://github.com/paulraph/wow-paulraph-disenchant/issues">Report an issue</a>
 </p>
 
 ## Live market dashboard
@@ -70,8 +70,8 @@ Generated targets are disabled by default, including after synchronization. Fore
 On Windows, with the install script:
 
 1. Install [git](https://git-scm.com).
-2. Open a terminal in the folder where you want to keep the files, and run `git clone https://github.com/paulraph/Forever-DE-Tracker`. While the repository is private, sign in with a GitHub account that has access.
-3. Double-click `install.cmd` in the new `Forever-DE-Tracker` folder. If Windows does not allow writing to the AddOns folder, right-click it and choose **Run as administrator**.
+2. Open a terminal in the folder where you want to keep the files, and run `git clone https://github.com/paulraph/wow-paulraph-disenchant`. While the repository is private, sign in with a GitHub account that has access.
+3. Double-click `install.cmd` in the new `wow-paulraph-disenchant` folder. If Windows does not allow writing to the AddOns folder, right-click it and choose **Run as administrator**.
 4. Type `/reload` in the game. If the addon does not show up, restart the game.
 
 To update, repeat steps 3 and 4: the script always gets the newest version from GitHub (`develop`). It does not touch your branch, unsaved work or addon settings.
@@ -81,7 +81,7 @@ To update, repeat steps 3 and 4: the script always gets the newest version from 
 
 To install a release instead:
 
-1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/Forever-DE-Tracker/releases).
+1. Download Forever Paulraph DE from [GitHub Releases](https://github.com/paulraph/wow-paulraph-disenchant/releases).
 2. Extract the `ForeverPaulraphDE` folder into your game's `Interface/AddOns` directory.
 3. Restart WoW or type `/reload`.
 4. Open the Auction House, type `/prde`. To open the window by itself there, switch on **Open with AH** at the bottom left. Market values are on the left: click **Scan prices** to update them. The Sniper is on the right: click **Start new** to search, and scroll or click the tile when an item is found. The tile turns green for an item you can buy and orange while the Sniper is paused. On the other tabs, a found item appears at the top of the window and can be bought the same way. To buy with a key instead, click **Buy key**, then press a key, or a mouse button while pointing at it; right-click removes it. **On** / **Off** beside it lets you use the key normally during a session without losing your choice. Each press buys at most one item, with the cursor anywhere in the game. The key only does this while the Sniper runs, and has its normal function again afterwards. If a mouse button does not respond over other windows, use a keyboard key. While you are in another program, the game's taskbar icon flashes and its sound stays on when an item is found, but you have to switch back to buy it. **Skip** hides that item for the rest of the session unless it gets cheaper. Click **Found**, **Bought**, **Missed** or **Paused** to change or turn off the sound played when an item is ready to buy, when a purchase is confirmed, when it fails (usually because someone else was faster) and while the Sniper is paused. It pauses while ForeverForge Auction is searching or buying, repeats the sound every 30 seconds, and resumes by itself. It also pauses when your remaining budget or bag gold is too low to buy anything: click **Add 10g**, **Add 25g** or **Add 50g** below the tile, or type a new total budget, to go on with the same session. A failed purchase returns its budget after a few seconds. Click **Sound focus** to mute music and ambience and raise the volume to 25%, 50% or 100% while the Sniper runs. It is off by default, never lowers your volume, and your own sound settings return when the Sniper stops. Closing the window also stops the Sniper and ends the session. Click **Continue** to go on with the last session, even after a reload: its purchases and totals are kept, and the budget in the box is its new total, including what you already spent.
@@ -92,7 +92,21 @@ The **High prio** tab lists items worth watching: those you have bought at least
 
 Hover a minimum profit to see the cheapest listing found in that tier and what it would earn. Each Sniper session is also logged in the addon's saved settings file (`WTF/Account/<account>/<realm>/<character>/SavedVariables/ForeverPaulraphDE.lua`), which WoW writes on `/reload` or logout.
 
-The **Sell** tab compares each material's last scanned price with its average over up to 14 days and suggests selling or holding. It says hold only when the price is at least 5% below usual and has not been falling for two days. It needs prices from three different days first; with ForeverForge Auction installed, its earlier scans count too. Past prices are a guide, not a guarantee.
+The **Limits** tab shows what your own disenchants change: each tier and item with a lowered maximum buyout, before and after, and why. Hover a line for the calculation.
+
+### Selling
+
+The **Sell** tab sells your materials in small stacks. Stop the Sniper, open the tab, and it keeps the prices of what you have up to date. The large tile shows the next stack to post, its price per unit, the posting fee and what you get. Click it, or press the **Sell key**, to post that one stack. Each click posts one stack; nothing is posted or cancelled by itself. **Skip** leaves a material out, and a click on a line in the list picks that material next.
+
+At the same price, the newest listing sells first. So the tab offers a material when you have none listed, when somebody asks less, or when others have joined at your price since your last post. The game does not show the exact order, so this is worked out from the amounts listed.
+
+- **Price**: the same as the lowest, or 1 copper under it. Your own listings are never undercut, and a price under half the usual one is not followed.
+- **Low prices**: hold, or also sell, materials at least 5% below their average over up to 14 days. This needs prices from three different days; with ForeverForge Auction installed, its earlier scans count too. Past prices are a guide, not a guarantee.
+- **Wait before posting on top of mine**: how long after your last post a new stack is offered when others have joined at your price, while nobody asks less. No wait by default, up to 10 minutes.
+- **Time**: 2, 8 or 24 hours. The posting fee comes back when the stack sells, and is lost when it expires or is cancelled.
+- **Cancel** offers your listing that is furthest above the lowest price, if that is more than 3%.
+
+Only materials in your bags can be posted, not those in the bank. With **Combine** on, Lesser Eternal Essence is left for combining unless you pick it.
 
 ### Disenchanting
 
@@ -112,6 +126,10 @@ Coming from Disenchantry: log in once with both addons enabled, so that its resu
 | --- | --- | --- |
 | Dream Dust | Lesser Eternal Essence | Small Brilliant Shard |
 | Illusion Dust | Greater Eternal Essence | Large Brilliant Shard |
+
+Lesser Eternal Essence is hard to sell in large numbers, but three combine into one Greater. With **Combine** on, beside its price, a Lesser counts as a third of a Greater. Switch it off to count it at its own price. The maximum buyouts, the Sniper and your disenchant results follow at once, so you can compare both; the list always shows the scanned price.
+
+The maximum buyouts also learn from your own disenchants near an Arcane Salvager. A tier with 30 or more is never valued above what it really gave you. An item with 5 or more that gave less than its tier gets its own lower maximum, with at least 15 silver expected profit. No setting leaves less than 10 silver. These are averages: a single item, or an unlucky session, can still lose gold.
 
 ### Slash commands
 
@@ -148,7 +166,9 @@ Forever Paulraph DE runs entirely inside the WoW client using native game APIs. 
 | `Scanner.lua` | Query scheduling, state transitions and retries |
 | `ForeverForge.lua` | Optional integration adapter and target synchronization |
 | `Materials.lua` | Reagent price history, sell or hold advice and current value of purchases |
+| `Seller.lua` | Prices, place in line, posting and cancelling of reagents |
 | `SellView.lua` | Sell tab |
+| `LimitsView.lua` | Limits tab |
 | `Log.lua` | Saved log of recent Sniper sessions |
 | `Watchlist.lua` | High priority items: purchase memory and prices near the limit |
 | `WatchView.lua` | High prio tab |
@@ -195,7 +215,7 @@ The configured release pipeline validates the addon, packages the installable ZI
 
 ## Feedback & contributions
 
-Found a bug or have an idea for a new feature? Open an [issue on GitHub](https://github.com/paulraph/Forever-DE-Tracker/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.
+Found a bug or have an idea for a new feature? Open an [issue on GitHub](https://github.com/paulraph/wow-paulraph-disenchant/issues). See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 

@@ -106,7 +106,7 @@ local function statusPanel(parent, y, height)
     return label, bar(parent, 12, y - height - 1, 386)
 end
 
-function UI.new(scanner, db, addonName, sniper, session, disenchanter)
+function UI.new(scanner, db, addonName, sniper, session, disenchanter, seller)
     local self = setmetatable({scanner = scanner, sniper = sniper, db = db, rows = {}, values = {}, fields = {}, tiers = {}}, UI)
     local frame = CreateFrame("Frame", "ForeverPaulraphDEPanel", UIParent, "BackdropTemplate")
     self.frame = frame
@@ -190,6 +190,33 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
         row.retry:SetScript("OnLeave", function() GameTooltip:Hide() end)
         row.retry:Hide()
         self.rows[id] = row
+        local combine = config.combine[id]
+        if combine then
+            local control
+            control = button(market, "", 170, y - 1, 74, function()
+                self:commitFields()
+                db.combineEssence = not db.combineEssence
+                if sniper.candidate then sniper:clearCandidate("limits changed") end
+                self:render()
+            end, nil, nil, 15, 9)
+            function control:refresh()
+                self:SetFDECaption("Combine: " .. (db.combineEssence and "On" or "Off"))
+                self:SetFDEStyle(db.combineEssence and "selected" or "normal")
+            end
+            control:SetScript("OnEnter", function(owner)
+                local own, into = model.price(db, id, 0), model.price(db, combine.into, 0)
+                GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+                GameTooltip:SetText("Combine " .. combine.count .. " into one Greater")
+                GameTooltip:AddLine("On: a Lesser counts as a third of a Greater. Off: it counts at its own price. This changes the maximum buyouts, the Sniper and the value of your results.", 1, 1, 1, true)
+                if own and into then
+                    GameTooltip:AddLine(string.format("Each, at the last scan: %s combined, %s sold as Lesser.", model.money(into / combine.count), model.money(own)), 0.94, 0.83, 0.57, true)
+                end
+                GameTooltip:Show()
+            end)
+            control:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            control:refresh()
+            self.combine = control
+        end
     end
     -- A number box. While locked() is true it only shows the value.
     local function field(x, y, width, letters, title, help, get, set, detail, locked)
@@ -278,7 +305,13 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
             return model.minimum(formula, db, net), net
         end
         local title = formula.group .. " " .. formula.level .. ": minimum profit"
-        local function cheapest() return self:floorText(formula) end
+        local function cheapest()
+            local record, count = model.tierRecord(formula, db)
+            local configured = model.configuredNet(formula, db)
+            return self:floorText(formula) .. (record and configured and record < configured and string.format(
+                "\nYour own %d disenchants returned %s on average, less than the usual %s, so the maximum buyout is based on yours.",
+                count, model.money(record), model.money(configured)) or "")
+        end
         local tier = {
             buttons = {
                 global = button(market, "Global", 60, y - 2, 45, switch("global"), nil, nil, 20),
@@ -389,14 +422,16 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
     self.offer = offer
     self.sessionView = addon.SessionView.new(page(79), session, sniper, widgets, palette)
     self.watchView = addon.WatchView.new(page(79), sniper, widgets, palette)
-    self.sellView = addon.SellView.new(page(79), sniper, session, widgets, palette)
+    self.limitsView = addon.LimitsView.new(page(79), db, widgets, palette)
+    self.sellView = addon.SellView.new(page(79), seller, session, widgets, palette)
     self.disenchantView = addon.DisenchantView.new(page(79), disenchanter, widgets, palette, function() return sniper.running and addon.BuyKey.active(db) or nil end)
     local pages = {
         {name = "Sniper", frame = self.nativeView.frame, height = self.nativeView.height},
         {name = "Session", frame = self.sessionView.frame, height = 520},
         {name = "High prio", frame = self.watchView.frame, height = 510},
-        {name = "Sell", frame = self.sellView.frame, height = 480},
-        {name = addon.foreverForge.detect() and "Disench." or "Disenchant", frame = self.disenchantView.frame, height = self.disenchantView.height},
+        {name = "Sell", frame = self.sellView.frame, height = self.sellView.height},
+        {name = "Disench.", frame = self.disenchantView.frame, height = self.disenchantView.height},
+        {name = "Limits", frame = self.limitsView.frame, height = self.limitsView.height},
     }
     self.nativeView.onResize = function(height)
         pages[1].height = height
@@ -425,6 +460,8 @@ function UI.new(scanner, db, addonName, sniper, session, disenchanter)
         self.sessionView.index, self.sessionView.page = 1, 1
         selectTab(2)
     end
+    self.openLimits = function() selectTab(6) end
+    self.openSell = function() selectTab(4) end
     self.openDisenchant = function() selectTab(5) end
     selectTab(1)
     return self
@@ -520,10 +557,11 @@ end
 function UI:render()
     self.nativeView:updateKey()
     self.disenchantView:update()
+    self.sellView:update()
     if not self.frame:IsShown() then
         return
     end
-    for _, view in ipairs({self.nativeView, self.sessionView, self.watchView, self.sellView, self.disenchantView, self.exportView}) do
+    for _, view in ipairs({self.nativeView, self.sessionView, self.watchView, self.sellView, self.disenchantView, self.limitsView, self.exportView}) do
         if view.frame:IsShown() then view:render() end
     end
     self:renderOffer()
@@ -539,6 +577,7 @@ function UI:render()
     self.status:SetText(active and (done .. "/" .. count .. "  |  " .. status) or self.sniper.paused and (self.sniper.paused.short == "budget" and "SNIPER PAUSED — out of budget" or self.sniper.paused.short and "SNIPER PAUSED — not enough gold in your bags" or "SNIPER PAUSED — ForeverForge is active") or self.sniper.running and "Sniper active — automatic price refresh enabled" or status)
     self.status:SetTextColor(unpack(self.sniper.paused and palette.orange or palette.green))
     for _, input in ipairs(self.fields) do input:refresh() end
+    self.combine:refresh()
     self.zoom:SetText(string.format("Zoom: %d%%", math.floor(self.db.scale * 100 + 0.5)))
     for _, reagent in ipairs(config.reagents) do self:renderRow(reagent, now, clock) end
     for index, formula in ipairs(config.formulas) do

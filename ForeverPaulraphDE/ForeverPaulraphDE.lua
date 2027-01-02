@@ -1,5 +1,5 @@
 local addonName, addon = ...
-local scanner, ui, sniper, session, disenchanter
+local scanner, ui, sniper, session, disenchanter, seller
 local auctionOpen = false
 local events = CreateFrame("Frame")
 local eventNames = {
@@ -15,6 +15,11 @@ local eventNames = {
     "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
     "AUCTION_HOUSE_PURCHASE_COMPLETED",
     "AUCTION_HOUSE_SHOW_ERROR",
+    "AUCTION_HOUSE_AUCTION_CREATED",
+    "AUCTION_HOUSE_POST_ERROR",
+    "AUCTION_CANCELED",
+    "OWNED_AUCTIONS_UPDATED",
+    "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
 }
 
 for _, event in ipairs(eventNames) do events:RegisterEvent(event) end
@@ -27,7 +32,7 @@ disenchantEvents:SetScript("OnEvent", function(_, ...)
     ui:render()
 end)
 
-events:SetScript("OnEvent", function(_, event, argument)
+events:SetScript("OnEvent", function(_, event, argument, ...)
     if event == "ADDON_LOADED" then
         if argument ~= addonName then
             return
@@ -36,13 +41,15 @@ events:SetScript("OnEvent", function(_, event, argument)
         scanner = addon.Scanner.new(ForeverPaulraphDEDB)
         session = addon.Session.new(ForeverPaulraphDEDB)
         sniper = addon.Sniper.new(scanner, session)
+        seller = addon.Seller.new(scanner, sniper)
         disenchanter = addon.Disenchanter.new(ForeverPaulraphDEDB)
         disenchanter.log:import(DisenchantryDB)
-        ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session, disenchanter)
+        ui = addon.UI.new(scanner, ForeverPaulraphDEDB, addonName, sniper, session, disenchanter, seller)
         ui.frame:Hide()
         ui:render()
         addon.foreverForge.register(function()
             if sniper.running then return true, "running its Sniper" end
+            if seller:active() then return true, "selling reagents" end
             return select(2, scanner:getStatus()), "scanning prices"
         end)
         events:UnregisterEvent("ADDON_LOADED")
@@ -59,6 +66,7 @@ events:SetScript("OnEvent", function(_, event, argument)
             if not ok then sniper:recover(err) end
             disenchanter:tick()
             ui:render()
+            seller:tick()
         end)
         return
     end
@@ -72,18 +80,26 @@ events:SetScript("OnEvent", function(_, event, argument)
     elseif event == "AUCTION_HOUSE_SHOW" then
         auctionOpen = true
         scanner:setAuctionOpen(true)
+        seller:reset()
         sniper.materials:import()
         if ForeverPaulraphDEDB.autoOpen then ui.frame:Show() end
     elseif event == "AUCTION_HOUSE_CLOSED" then
         auctionOpen = false
         scanner:setAuctionOpen(false)
+        seller:reset()
         sniper:stop("AH closed")
         -- Disenchanting goes on away from the Auction House.
         if not ui.disenchantView.frame:IsShown() then ui.frame:Hide() end
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         sniper:confirm(argument)
     elseif event == "AUCTION_HOUSE_SHOW_ERROR" then
-        sniper:purchaseError(argument)
+        if not seller:onEvent(event, argument) then sniper:purchaseError(argument) end
+    elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
+        seller:notice(argument, ...)
+    elseif event == "AUCTION_HOUSE_AUCTION_CREATED" or event == "AUCTION_HOUSE_POST_ERROR" or event == "AUCTION_CANCELED" or event == "OWNED_AUCTIONS_UPDATED" then
+        seller:onEvent(event, argument)
+    elseif not sniper.running and seller:onEvent(event, argument) then
+        -- It was the answer to the Sell tab's search.
     else
         local kind = event:find("COMMODITY", 1, true) and "commodity" or "item"
         if not addon.foreverForge.busy() then

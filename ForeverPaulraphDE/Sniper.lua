@@ -36,7 +36,7 @@ function Sniper.new(scanner, session)
     local materials = addon.Materials.new(scanner.db)
     scanner.onPrice = function(id, price) materials:record(id, price) end
     session.onPurchase = function(entry) watch:purchase(entry) end
-    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, focus = addon.SoundFocus.new(scanner.db), checked = {}, queued = {}, deadEnds = {}, submitted = {}, status = "Press Start new or Continue to begin buying", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
+    return setmetatable({scanner = scanner, session = session, watch = watch, log = addon.Log.new(scanner.db), materials = materials, focus = addon.SoundFocus.new(scanner.db), checked = {}, queued = {}, deadEnds = {}, refused = {}, submitted = {}, status = "Press Start new or Continue to begin buying", nextAt = 0, watchAt = 0, keys = {}, index = 1}, Sniper)
 end
 
 -- result says what happened to the item on offer, for the session log.
@@ -200,7 +200,7 @@ function Sniper:start(resume)
     end
     self.refreshAt = GetTime() + math.max(0, self.scanner.db.refreshMinutes * 60 - oldest)
     self.diagnostics = nil
-    self.metadata, self.checked, self.queued, self.deadEnds = {}, {}, {}, {}
+    self.metadata, self.checked, self.queued, self.deadEnds, self.refused = {}, {}, {}, {}, {}
     self.round, self.watchTimeouts = nil, 0
     self.watch:reset()
     self.log:start()
@@ -219,11 +219,30 @@ function Sniper:limits()
             limits[formula.group .. formula.level] = {
                 cap = math.floor(cap),
                 revenue = math.floor(net),
+                formula = formula,
             }
             highest = math.max(highest, cap)
         end
     end
     return limits, highest, unprofitable
+end
+
+-- An item whose own disenchants brought less than its tier is limited by them instead; one that hardly returns anything
+-- ends up with a limit no seller asks. A good record never raises a limit. limit is only kept for one pass.
+function Sniper:itemLimit(limit, item)
+    if not item.id then return limit end
+    limit.items = limit.items or {}
+    local key = item.id .. ":" .. item.itemLevel
+    if not limit.items[key] then
+        local db = self.scanner.db
+        local net = model.itemRecord(db, item.id, item.itemLevel, item.group)
+        if net and net < limit.revenue then
+            limit.items[key] = {cap = model.itemCap(limit.formula, db, limit.cap, net), revenue = math.floor(net)}
+        else
+            limit.items[key] = limit
+        end
+    end
+    return limit.items[key]
 end
 
 function Sniper:valuation(link, limits)
@@ -246,14 +265,14 @@ function Sniper:valuation(link, limits)
         if not group or stack ~= 1 or not equip or equip == "" or equip == "INVTYPE_NON_EQUIP" or equip == "INVTYPE_BAG" or equip == "INVTYPE_TABARD" or equip == "INVTYPE_BODY" or equip == "INVTYPE_RELIC" then
             return nil, "type"
         end
-        item = {name = name, level = level, itemLevel = itemLevel, group = group, band = model.band(tierLevel)}
+        item = {id = tonumber(link) or tonumber(link:match("item:(%d+)")), name = name, level = level, itemLevel = itemLevel, group = group, band = model.band(tierLevel)}
         self.metadata[link] = item
     end
     if not self:tierEnabled(item.group, item.band) then return nil, "tier" end
     limits = limits or self:limits()
     local limit = limits[item.group .. item.band]
     if not limit then return nil, "prices" end
-    return limit, item
+    return self:itemLimit(limit, item), item
 end
 
 function Sniper:entry(key, row, limits)
@@ -583,6 +602,12 @@ function Sniper:receive(event, arg)
                     self.floorSeen = self.floorSeen or item.group .. item.band == self.browseTier
                     self.watch:observe(key, item, price, limit.cap)
                     self.log:price(item.group .. item.band, price, limit.cap)
+                    -- Counted once per item and price, to see what the item records keep out.
+                    local refused = identity .. "@" .. price
+                    if not eligible and price <= limits[item.group .. item.band].cap and not self.refused[refused] then
+                        self.refused[refused] = true
+                        self.log:count("refusedByRecord")
+                    end
                 elseif item == "metadata" and price <= highest then
                     unknown = unknown + 1
                     local dead = self.deadEnds[identity]

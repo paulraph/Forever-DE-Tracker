@@ -25,7 +25,7 @@ for index, log in ipairs(db.sniperLog or {}) do
         local mode = log.profitMode[tier]
         text[#text + 1] = tier .. " " .. (log.tiersEnabled and log.tiersEnabled[tier] == false and "OFF" or mode == "silver" and log.minProfit[tier] .. "s" or (mode == "percent" and log.tierPercent[tier] or log.profitPercent) .. "%")
     end
-    say("   minimum profit: %s; budget %s, refresh %s min", table.concat(text, ", "), tostring(log.budget), tostring(log.refreshMinutes))
+    say("   minimum profit: %s; budget %s, refresh %s min, combine essence %s", table.concat(text, ", "), tostring(log.budget), tostring(log.refreshMinutes), tostring(log.combineEssence))
     text = {}
     for _, key in ipairs(sorted(log.counts)) do text[#text + 1] = key .. " " .. log.counts[key] end
     say("   counts: %s", table.concat(text, ", "))
@@ -130,13 +130,12 @@ for _, formula in ipairs(bands and config.formulas or {}) do
         for _, reagent in ipairs(config.reagents) do
             local amounts = band.materials[reagent.id]
             if amounts then
-                local worth = db.prices[reagent.id] and db.prices[reagent.id].price * (1 - config.auctionFee) or 0
+                local worth = (model.unitValue(db, reagent.id, 0) or 0) * (1 - config.auctionFee)
                 value, square = value + worth * amounts.sum / band.count, square + amounts.hits / band.count * (worth * amounts.sum / amounts.hits) ^ 2
-                text[#text + 1] = string.format("%s %.0f%% x %.2f = %.3f (config %s)", reagent.name, 100 * amounts.hits / band.count, amounts.sum / amounts.hits, amounts.sum / band.count, formula.yields[reagent.id] and string.format("%.3f", formula.yields[reagent.id])
-                    or reagent.id == 16202 and formula.yields[16203] and string.format("%.3f, written as Greater", formula.yields[16203] * 3) or "-")
+                text[#text + 1] = string.format("%s %.0f%% x %.2f = %.3f (config %s)", reagent.name, 100 * amounts.hits / band.count, amounts.sum / amounts.hits, amounts.sum / band.count, formula.yields[reagent.id] and string.format("%.3f", formula.yields[reagent.id]) or "-")
             end
         end
-        local expected = model.net(formula, db) or 0
+        local expected = model.configuredNet(formula, db) or 0
         local spread = math.sqrt(math.max(0, square - value * value) / band.count)
         say("  %-15s %4d disenchants: %s against %s in the config (%+.1f%%, %s)", tier, band.count, gold(value), gold(expected), 100 * (value / expected - 1),
             band.count < 30 and "TOO FEW to compare" or string.format("noise +/- %.1f%%", 200 * spread / expected))

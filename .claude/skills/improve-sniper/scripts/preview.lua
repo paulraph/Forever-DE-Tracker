@@ -1,11 +1,11 @@
 -- Draws the real addon window with stand-in widgets, to check a layout without the game.
---   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped|disenchant|salvager]
+--   nvim --clean -l .claude/skills/improve-sniper/scripts/preview.lua [found|searching|budget|forge|stopped|disenchant|salvager|sell|limits]
 -- Writes .scratch/preview/<state>.html, and <state>.png when Edge or Chrome is installed.
 -- Approximate: the font is wider than the game's, long lines wrap even where the game cuts them off, buttons
 -- without a size and checkboxes are not drawn, and the other tabs are empty.
 local state = arg[1] or "found"
 local addon={} addon.auction={ready=function() return true end}
-local views = {SessionView = true, WatchView = true, SellView = true, ExportView = true, ForeverForge = true, Auction = true, ForeverPaulraphDE = true}
+local views = {SessionView = true, WatchView = true, ExportView = true, ForeverForge = true, Auction = true, ForeverPaulraphDE = true}
 for file in io.lines("ForeverPaulraphDE/ForeverPaulraphDE.toc") do
     local name = file:match("^([A-Za-z]+)%.lua")
     if name and not views[name] then assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon) end
@@ -33,11 +33,11 @@ function M:IsVisible() local w=self while w and w.kind do if not w.shown then re
 function M:HasFocus() return false end
 function M:GetHighlightTexture() return new("hl",self) end function M:GetChildren() end function M:IsEnabled() return true end function M:SetShown(v) self.shown=not not v end
 local function view(f) return {frame=f,height=500,render=function() end} end
-for _,n in ipairs{"SessionView","WatchView","SellView"} do addon[n]={new=view} end
+for _,n in ipairs{"SessionView","WatchView"} do addon[n]={new=view} end
 local db=addon.model.initialize({}); local P={[11176]=2200,[16204]=2153,[16202]=10683,[16203]=30300,[14343]=7590,[14344]=19800}
 for id,p in pairs(P) do db.prices[id]={price=p,at=time()-40} end
 db.profitPercent=8; db.sessionBudget=30; db.nativeSessions={{budget=300000,started=1,ended=2,spent=143391,revenue=160000,purchases={},pending={}}}; db.soundFocus=1; db.profitMode["Armor56–60"]="silver"; db.profitMode["Weapons51–55"]="percent"; db.tierPercent["Weapons51–55"]=10; db.profitMode["Weapons56–60"]="silver"; db.minProfit["Weapons56–60"]=100
-local sc=addon.Scanner.new(db); local se=addon.Session.new(db); local tracker=addon.Disenchanter.new(db); local ui=addon.UI.new(sc,db,"x",addon.Sniper.new(sc,se),se,tracker); 
+local sc=addon.Scanner.new(db); local se=addon.Session.new(db); local tracker=addon.Disenchanter.new(db); local sn=addon.Sniper.new(sc,se); local ui=addon.UI.new(sc,db,"x",sn,se,tracker,addon.Seller.new(sc,sn)); 
 local sniper, session = ui.sniper, db.nativeSessions[1]
 db.buyKey = "F9"
 tracker.data.waitingFrom = 0
@@ -59,6 +59,29 @@ elseif state == "disenchant" or state == "salvager" then
     tracker.data.sessions[1].started = time() - 260
     ui.frame:Show()
     ui.openDisenchant()
+elseif state == "limits" then
+    sniper.running, sniper.status, session.ended = false, "Stopped", 2
+    db.disenchant.tiers["Armor56–60"] = {salvager = {count = 41, materials = {[16204] = {total = 41 * 2.4}, [16203] = {total = 41 * 0.5}}}}
+    for i, item in ipairs({{"Nightshade Helmet", 62, 7, 2}, {"Wicked Leather Belt", 58, 6, 1.5}, {"Runecloth Belt", 51, 21, 3}, {"Swashbuckler's Gloves of Arcane Protection", 52, 5, 2.8}, {"Warmonger's Gauntlets", 63, 9, 6}}) do
+        db.disenchant.items[i .. ":2:" .. item[2] .. ":4:salvager"] = {name = item[1], count = item[3], materials = {[16204] = {total = item[3] * item[4]}}}
+    end
+    ui.frame:Show()
+    ui.openLimits()
+elseif state == "sell" then
+    sniper.running, sniper.status, session.ended = false, "Stopped", 2
+    local seller = ui.sellView.seller
+    sc.opened = true
+    C_AuctionHouse = {CalculateCommodityDeposit = function() return 1 end}
+    GetItemCount = function(id) return ({[11176] = 412, [16204] = 342, [16203] = 41, [16202] = 31, [14344] = 2})[id] or 0 end
+    C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 5 or 0 end
+    C_Container.GetContainerItemInfo = function(_, i) return {itemID = ({11176, 16204, 16203, 16202, 14344})[i], stackCount = ({212, 342, 41, 31, 2})[i]} end
+    for day = 1, 5 do for id, price in pairs({[11176] = 2250, [16204] = 2100, [16203] = 30900, [16202] = 10800, [14344] = 20600}) do db.priceDays[id][addon.Materials.today() - day] = {sum = price, count = 1} end end
+    for id, book in pairs({[11176] = {2200, 20, 300}, [16204] = {2153, 0, 410}, [16203] = {30300, 2, 30}, [16202] = {10683, 0, 90}, [14344] = {19300, 0, 4}}) do seller.books[id] = {at = 0, low = book[1], mine = book[2], mineAtLow = book[2], othersAtLow = book[3]} end
+    db.sell.last[11176], db.sell.last[16203] = {price = 2200, others = 300}, {price = 30300, others = 10}
+    seller.owned = {{auction = 1, id = 11176, name = "Dream Dust", quantity = 10, price = 2390}}
+    seller.status, db.sellKey = "Posted 2 Greater Eternal Essence", "F7"
+    ui.frame:Show()
+    ui.openSell()
 else
     assert(state == "searching", "unknown state: " .. state)
 end

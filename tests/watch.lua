@@ -1,6 +1,6 @@
 -- Sniper query savings, consecutive listings, high priority items and reported profit.
 local addon = {}
-for _, name in ipairs({"Config", "Model", "Auction", "Scanner", "ForeverForge", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper", "WatchView", "SellView"}) do
+for _, name in ipairs({"Config", "Model", "Auction", "Scanner", "ForeverForge", "Session", "Watchlist", "Log", "Materials", "SoundFocus", "Sniper", "WatchView", "LimitsView"}) do
     assert(loadfile("ForeverPaulraphDE/" .. name .. ".lua"))("ForeverPaulraphDE", addon)
 end
 addon.foreverForge = {busy = function() return false end}
@@ -67,6 +67,70 @@ local function testBrowseSavings()
     sniper.request = {kind = "browse", at = clock}
     browsed(sniper)
     assert(sniper.moreBrowse)
+end
+
+-- An item's own disenchants can lower its limit, never raise it.
+local function testItemRecords()
+    local sniper, session, db = setup()
+    local tier = sniper:limits()["Weapons51–55"]
+    local _, _, _, itemLevel = GetItemInfo("item:1")
+    local function recorded(id, count, each)
+        db.disenchant.items[id .. ":2:" .. itemLevel .. ":2:salvager"] = {count = count, materials = {[16204] = {total = count * each}}}
+    end
+    db.disenchant = {items = {}}
+    recorded(1, 5, 1); recorded(2, 4, 0.1); recorded(3, 5, 50); recorded(4, 5, 0.1)
+    local net = 9500
+    local limit = sniper:valuation("item:1")
+    assert(limit.revenue == net and limit.cap == net - math.max(config.recordProfit, db.minProfit["Weapons51–55"] * 100) and limit.cap < tier.cap)
+    assert(sniper:valuation("item:2").cap == tier.cap and sniper:valuation("item:3").cap == tier.cap and sniper:valuation("item:3").revenue == tier.revenue)
+    assert(sniper:valuation("item:4").cap == 1) -- hardly returns anything
+    -- The same price buys another item, but not this one.
+    assert(session:start(1000))
+    assert(not sniper:entry({itemID = 1}, listing(11, limit.cap + 1)) and sniper:entry({itemID = 2}, listing(12, limit.cap + 1)))
+    assert(sniper:entry({itemID = 1}, listing(13, limit.cap)).revenue == net)
+    session:finish()
+    -- Searches leave it out and count it once.
+    sniper:start()
+    sniper.watchAt = math.huge
+    sniper.round = {config.formulas[5]}
+    step(sniper)
+    rows = {row(1, limit.cap + 1), row(2, limit.cap + 1)}
+    browsed(sniper)
+    assert(#sniper.keys == 1 and sniper.keys[1].itemID == 2 and sniper.log.current.counts.refusedByRecord == 1)
+end
+
+-- The Limits tab shows exactly what the Sniper applies.
+local function testLimitsView()
+    local sniper, _, db = setup()
+    local _, _, _, itemLevel = GetItemInfo("item:1")
+    local function control()
+        return setmetatable({SetText = function(self, value) self.value = value end, SetEnabled = function(self, value) self.enabled = value end,
+            SetScript = function(self, name, callback) self[name] = callback end}, {__index = function() return function() end end})
+    end
+    local widgets = {text = control, panel = function() end, button = function(_, _, _, _, _, click) local b = control(); b.click = click; return b end}
+    local view = addon.LimitsView.new(control(), db, widgets, setmetatable({}, {__index = function() return {1} end}))
+    db.disenchant = nil
+    view:render()
+    assert(view.itemsLabel.value:find("None", 1, true) and view.items[1].name.value == "")
+    local key, usual = "Weapons51–55", sniper:limits()["Weapons51–55"]
+    db.disenchant = {items = {broken = 1, ["9:2:x"] = {}}, tiers = {[key] = {salvager = {count = 30, materials = {[16204] = {total = 30 * 1.6}}}}}}
+    local lowered = sniper:limits()[key]
+    assert(lowered and lowered.cap < usual.cap)
+    for id = 1, 9 do db.disenchant.items[id .. ":2:" .. itemLevel .. ":2:salvager"] = {name = "Sword " .. id, count = 5, materials = {[16204] = {total = 5 * (1 + id / 20)}}} end
+    db.disenchant.items["10:2:" .. itemLevel .. ":2:salvager"] = {name = "Good", count = 5, materials = {[16204] = {total = 500}}}
+    db.disenchant.items["11:2:" .. itemLevel .. ":2:salvager"] = {name = "Few", count = 4, materials = {}}
+    local tiers, items = addon.model.adjustments(db)
+    assert(#items == 9 and items[1].name == "Sword 1" and tiers[5].lowered and not tiers[1].lowered)
+    assert(math.floor(tiers[5].after) == lowered.cap and math.floor(tiers[5].before) == usual.cap)
+    for _, item in ipairs(items) do assert(item.after == sniper:valuation("item:" .. item.id).cap) end
+    view:render()
+    assert(view.tiers[5].reason.value:find("30", 1, true) and view.items[1].name.value == "Sword 1" and view.next.enabled)
+    view.next.click()
+    assert(view.items[2].name.value == "Sword 9" and view.items[3].name.value == "" and not view.next.enabled)
+    -- Without prices there is nothing to calculate, and nothing breaks.
+    db.prices = {}
+    view:render()
+    assert(view.tiers[5].after.value == "-")
 end
 
 local function testTierRounds()
@@ -621,6 +685,9 @@ local function testWatchView()
     assert(view.rows[1].over.value == "+5%" and view.rows[2].name.value == "" and not view.next.enabled)
 end
 
+testItemRecords()
+testLimitsView()
+print("PASS: limits lowered by own results, per tier and item, as the Sniper applies them")
 testBrowseSavings()
 testTierRounds()
 testDeadEnds()
@@ -791,26 +858,7 @@ local function testMaterials()
     assert(sniper.materials:recent(db.nativeSessions, 7) == 0)
     clock = clock - 8 * day
     assert(model.money(-12345) == "-1g 23s 45c" and model.money(12345) == "1g 23s 45c")
-
-    -- The tab shows advice, holdings and the value after the AH cut.
-    GetItemCount = function(id, bank) assert(bank); return id == dust and 10 or 0 end
-    db.priceDays[dust] = {}
-    local function control()
-        return setmetatable({SetText = function(self, value) self.value = value end}, {__index = function() return function() end end})
-    end
-    local colors = setmetatable({}, {__index = function() return {1} end})
-    local view = addon.SellView.new(control(), sniper, session, {text = control, panel = function() end}, colors)
-    for _, reagent in ipairs(config.reagents) do db.prices[reagent.id] = {price = 5000, at = time()} end
-    history(10000, 10000, 10000)
-    view:render()
-    assert(view.rows[dust].advice.value == "HOLD - low" and view.rows[dust].details.value:find("Have 10", 1, true))
-    assert(view.total.value:find(model.money(47500), 1, true) and view.recent.value:find("1 items bought", 1, true))
-    assert(view.rows[14344].advice.value:find("Learning", 1, true))
-    db.prices[14344] = nil
-    view:render()
-    assert(view.recent.value:find("scan all prices first", 1, true))
-    sniper:stop()
 end
 
 testMaterials()
-print("PASS: reagent price history, sell or hold advice, imported days, current value of purchases and Sell tab")
+print("PASS: reagent price history, sell or hold advice, imported days, current value of purchases")

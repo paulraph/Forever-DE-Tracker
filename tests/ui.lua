@@ -19,7 +19,8 @@ addon.SniperView = {new = function(frame, sniper)
 end}
 addon.SessionView = {new = view}
 addon.WatchView = {new = view}
-addon.SellView = {new = view}
+addon.LimitsView = {new = view}
+addon.SellView = {new = function(frame) local sell = view(frame); sell.update = function() end; return sell end}
 local secureUpdates = 0
 addon.DisenchantView = {new = function(frame)
     local disenchant = view(frame)
@@ -82,6 +83,20 @@ do
     assert(settings.autoOpen == false)
 end
 
+-- The essence switch is saved, changes the shown maximum buyout and drops an offer found under the old one.
+do
+    local window, settings, hunter = open(nil)
+    for _, reagent in ipairs(addon.config.reagents) do settings.prices[reagent.id] = {price = 10000, at = time()} end
+    window:render()
+    local before = window.values[4]:GetText()
+    hunter.candidate = {}
+    window.combine.scripts.OnClick()
+    assert(settings.combineEssence == false and not hunter.candidate and window.values[4]:GetText() ~= before)
+    assert(select(2, open(settings)).combineEssence == false)
+    window.combine.scripts.OnClick()
+    assert(settings.combineEssence == true and window.values[4]:GetText() == before)
+end
+
 -- Every tier starts on the global percentage: both of its boxes are shown but locked.
 local ui, db, sniper = open(nil)
 assert(#ui.fields == 13 and ui.fields[13]:GetText() == "7")
@@ -97,7 +112,7 @@ assert(tier.profitBar:IsShown() and math.abs(tier.profitBar.width - 42 * 0.07) <
 silver.scripts.OnMouseWheel(silver, 1)
 percent.scripts.OnMouseWheel(percent, 1)
 silver:commit("99")
-assert(db.minProfit["Armor46–50"] == 8 and db.profitPercent == 7 and not db.tierPercent["Armor46–50"])
+assert(db.minProfit["Armor46–50"] == 10 and db.profitPercent == 7 and not db.tierPercent["Armor46–50"])
 -- Both boxes follow the global percentage.
 global.scripts.OnMouseWheel(global, 1)
 ui:render()
@@ -115,7 +130,7 @@ ui:render()
 assert(percent:GetText() == "9" and silver:GetText() == amount(9) and ui.tiers[2].percent:GetText() == "7")
 -- Silver shows the percentage it comes to.
 tier.buttons.silver.scripts.OnClick()
-assert(silver.enabled == true and percent.enabled == false and silver:GetText() == "8")
+assert(silver.enabled == true and percent.enabled == false and silver:GetText() == "10")
 -- A value still being typed is kept when switching away, and returns later.
 edit(silver, "31")
 tier.buttons.global.scripts.OnClick()
@@ -201,6 +216,7 @@ assert(reloaded.minProfit["Weapons56–60"] == 77 and reloaded.profitPercent == 
 -- Market rows show each tier's own cap or "No profit".
 for _, reagent in ipairs(addon.config.reagents) do reloaded.prices[reagent.id] = {price = 10000, at = time()} end
 reloaded.minProfit["Armor46–50"] = 9999
+reloaded.combineEssence = false -- every reagent is worth the same here
 rendered = 0
 again:render()
 assert(rendered == 1) -- the visible right-hand pane renders together with the market

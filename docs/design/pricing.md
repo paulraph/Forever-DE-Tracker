@@ -13,6 +13,8 @@ profit = net × global percentage / 100   tier on Global
          net × tier percentage / 100     tier on %
          tier amount in silver × 100     tier on Silver
 cap    = net − profit                maximum buyout
+
+net is the lower of this and the recorded average, and profit is at least 10 silver: see "Own record".
 ```
 
 - The cut applies to the sale of the reagents. The buyer pays no cut on the equipment, so nothing is deducted from the buyout.
@@ -35,7 +37,7 @@ Expected quantity is `chance × average stack`. The table compares the values in
 | Band | Material | Base stack | Average with Salvager | Armor (model / config) | Weapons (model / config) |
 | --- | --- | --- | --- | --- | --- |
 | 46–50 | Dream Dust | 2–5 | 4 | 3 / 3 | 0.8 / 0.8 |
-| 46–50 | Lesser Eternal Essence | 1–2 | 2 | 0.4 / 0.455 (see below) | 1.5 / 1.5 |
+| 46–50 | Lesser Eternal Essence | 1–2 | 2 | 0.4 / 0.4554 (see below) | 1.5 / 1.5 |
 | 46–50 | Small Brilliant Shard | 1 | 1 | 0.05 / 0.02 | 0.05 / 0.05 |
 | 51–55 | Illusion Dust | 1–2 | 2 | 1.5 / 1.5 | 0.4 / 0.4 |
 | 51–55 | Greater Eternal Essence | 1–2 | 2 | 0.4 / 0.4 | 1.5 / 1.5 |
@@ -44,7 +46,28 @@ Expected quantity is `chance × average stack`. The table compares the values in
 | 56–60 | Greater Eternal Essence | 2–3 | 3 | 0.6 / 0.6 | 2.25 / 2.25 |
 | 56–60 | Large Brilliant Shard | 1 | 1 | 0.05 / 0.05 | 0.05 / 0.05 |
 
-Armor 46–50 is the exception. Its essence term is `0.23 * 2 * 0.33` of a *Greater* Eternal Essence: a 23% chance of 2 Lesser, converted at 3 Lesser = 1 Greater. Its implied split is 75 / 23 / 2, and it uses the Greater price where weapons in the same band use the Lesser price directly. At the sample prices below, this changes net revenue by under 2%.
+Armor 46–50 is the exception: its implied split is 75 / 23 / 2. The essence yield 0.4554 comes from the original `0.23 * 2 * 0.33` of a Greater, times 3.
+
+## Own record
+
+The configured yields are never trusted above the player's own results (`db.disenchant`, with the Salvager only):
+
+- **Tier:** with `recordTier` (30) disenchants, `model.net()` is the lower of `model.configuredNet()` and `model.tierRecord()`. It is revalued at current prices and applies to caps, the export, and the averages results are compared with.
+- **Item:** with `recordItem` (5) disenchants, `Sniper:itemLimit()` uses the item's own average when it is below the tier, and keeps at least `recordProfit` (15 silver). Only the Sniper can do this; a ForeverForge target covers a whole tier.
+- **Floor:** `minimumProfit` (10 silver) is the least any setting can leave.
+
+A good record never raises a cap. This makes every purchase profitable on average by both sources. It cannot rule out a losing session: 75% of armor gives only dust, which alone is worth less than most items cost.
+
+**The item rule is a choice for caution, not a proven gain.** On 1 January 2027, essence rates differed between items of a tier no more than chance (chi-square 23.5 on 32 degrees of freedom for armor 46–50, 28.2 on 27 for 51–55). Items with a below-average record returned 97% of average afterwards, the others 104%. Replaying 280 disenchants of 31 December and 1 January with only earlier records: the tier rule and floor alone kept 217 for +33.7g, with the item rule at 5 kept 168 for +32.9g; unrestricted they made +44.9g on 504g. An item it blocks is no longer bought, so its record hardly changes. Raise `recordItem` if too little is found.
+
+## Lesser Eternal Essence
+
+Lesser sells slowly in large numbers, while three combine into one Greater, which sells fast. `db.combineEssence` (on by default, the **Combine** switch beside its price) decides its value:
+
+- **On:** a third of the Greater price. The age and state of the Greater price count, not those of the Lesser price.
+- **Off:** its own scanned price.
+
+`config.combine` lists the pair and `model.unitValue()` applies it, for maximum buyouts and disenchant results alike, so both always use the same value. Use `model.price()` only to show or record the scanned price itself. Yields are always written in Lesser. Results are revalued when the switch changes; the expected return recorded with a purchase is not.
 
 ## What is known and what is inferred
 
@@ -73,7 +96,7 @@ The addon now keeps its own record (`db.disenchant.tiers`), which began with 869
 
 ## Sample numbers
 
-At the sample prices in `tests/run.lua` (Dream Dust 29s, Illusion Dust 18s, Lesser Essence 1g40s, Greater Essence 4g14s, Small Shard 1g44s, Large Shard 2g71s), in silver. These are test prices, not current market prices.
+At the sample prices in `tests/run.lua` (Dream Dust 29s, Illusion Dust 18s, Lesser Essence 1g40s (switch off), Greater Essence 4g14s, Small Shard 1g44s, Large Shard 2g71s), in silver. These are test prices, not current market prices.
 
 | Tier | Net revenue | Net without Salvager | Profit at 5% | Profit at 8% | ROI at a flat 15s |
 | --- | --- | --- | --- | --- | --- |
@@ -103,7 +126,7 @@ A full Auction House scan on 25 December 2026, compared with reagent prices an h
 
 | Tier | Net revenue | Cheapest listing | 5% of variants are at or below | Default minimum |
 | --- | --- | --- | --- | --- |
-| Armor 46–50 | 113.3 | 104 | 107 | 8 |
+| Armor 46–50 | 113.3 | 104 | 107 | 10 |
 | Armor 51–55 | 153.1 | 145 | 154 | 15 |
 | Armor 56–60 | 239.5 | 231 | 245 | 25 |
 | Weapons 46–50 | 174.3 | 200 | 205 | 12 |

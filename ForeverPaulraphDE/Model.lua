@@ -69,6 +69,7 @@ function model.initialize(saved)
     local manual = type(db.manualProfit) == "table" and db.manualProfit or {}
     db.manualProfit = nil -- replaced by profitMode
     db.minProfit = type(db.minProfit) == "table" and db.minProfit or {}
+    db.combineEssence = db.combineEssence ~= false -- value Lesser Eternal Essence as a third of a Greater
     db.autoOpen = db.autoOpen == true -- open the window with the Auction House
     db.scale = model.clamp(tonumber(db.scale) or 1, 0.65, 1.5)
     db.sessionBudget = math.floor(model.clamp(tonumber(db.sessionBudget) or 50, 1, 10000))
@@ -77,7 +78,7 @@ function model.initialize(saved)
     for _, level in ipairs(config.soundFocusLevels) do if level == db.soundFocus then focus = level end end
     db.soundFocus = focus
     for setting in pairs(config.soundDefaults) do db[setting] = model.sound(db, setting).key end
-    for _, setting in ipairs({"buyKey", "disenchantKey"}) do
+    for _, setting in ipairs({"buyKey", "disenchantKey", "sellKey"}) do
         local key = db[setting]
         db[setting] = type(key) == "string" and key ~= "" and #key < 40 and key or nil
         db[setting .. "On"] = db[setting .. "On"] ~= false
@@ -92,7 +93,7 @@ function model.initialize(saved)
         db.tierPercent[key] = model.parseWhole(db.tierPercent[key], config.maxProfitPercent)
         if not db.tierPercent[key] and mode == "percent" then db.tierPercent[key] = db.profitPercent end
         if old and db.minProfit[key] == old[key] then db.minProfit[key] = nil end
-        db.minProfit[key] = model.parseWhole(db.minProfit[key], config.maxMinProfit) or formula.minProfit
+        db.minProfit[key] = math.max(config.minimumProfit / 100, model.parseWhole(db.minProfit[key], config.maxMinProfit) or formula.minProfit)
     end
     db.minProfitVersion, db.minProfitChecked = 2, nil
     return db
@@ -101,6 +102,7 @@ end
 function model.setMinProfit(db, formula, value)
     local key = formula.group .. formula.level
     local silver = model.parseWhole(value, config.maxMinProfit)
+    silver = silver and math.max(config.minimumProfit / 100, silver)
     if not silver or silver == db.minProfit[key] then return false end
     db.minProfit[key] = silver
     return true
@@ -140,8 +142,8 @@ end
 function model.minimum(formula, db, net)
     local key = formula.group .. formula.level
     local mode = db.profitMode[key]
-    if mode == "silver" then return db.minProfit[key] * 100 end
-    return net and net * (mode == "percent" and db.tierPercent[key] or db.profitPercent) / 100
+    if mode == "silver" then return math.max(config.minimumProfit, db.minProfit[key] * 100) end
+    return net and math.max(config.minimumProfit, net * (mode == "percent" and db.tierPercent[key] or db.profitPercent) / 100)
 end
 
 function model.money(value)
@@ -158,15 +160,68 @@ function model.price(db, id, now)
     return entry.price, math.max(0, now - entry.at)
 end
 
+-- The reagent whose price decides what this one is worth, and how many of this one make one of it.
+function model.source(db, id)
+    local combine = db.combineEssence and config.combine[id]
+    if combine then return combine.into, combine.count end
+    return id, 1
+end
+
+-- What one reagent is worth before the AH cut, and the age of the price it is based on.
+-- model.price() is the scanned price itself.
+function model.unitValue(db, id, now)
+    local source, count = model.source(db, id)
+    local price, age = model.price(db, source, now)
+    return price and price / count, age
+end
+
 function model.maxAge(db)
     return math.max(config.maxAge, db.refreshMinutes * 60 + config.queryInterval * (#config.reagents - 1) + config.queryTimeout)
 end
 
+-- The average revenue after the AH cut of recorded disenchants, {count, materials = {[id] = {total}}}, at the last scanned
+-- prices. nil with fewer than least of them, or without all prices.
+function model.recordedNet(db, sample, least)
+    if type(sample) ~= "table" or type(sample.count) ~= "number" or sample.count < least or type(sample.materials) ~= "table" then return nil end
+    local total = 0
+    for id, amounts in pairs(sample.materials) do
+        local price = model.unitValue(db, id, 0)
+        if not price or type(amounts) ~= "table" or type(amounts.total) ~= "number" then return nil end
+        total = total + price * amounts.total
+    end
+    return total / sample.count * (1 - config.auctionFee)
+end
+
+local function record(db, store)
+    local value = type(db.disenchant) == "table" and db.disenchant[store]
+    return type(value) == "table" and value or {}
+end
+
+-- What a tier's own disenchants with the Salvager brought on average, and how many there are.
+function model.tierRecord(formula, db)
+    local sample = record(db, "tiers")[formula.group .. formula.level]
+    sample = type(sample) == "table" and sample.salvager
+    return model.recordedNet(db, sample, config.recordTier), type(sample) == "table" and sample.count or 0
+end
+
+-- The same for one item.
+function model.itemRecord(db, id, itemLevel, group)
+    local class = group == "Weapons" and 2 or 4
+    return model.recordedNet(db, record(db, "items")[table.concat({id, 2, itemLevel, class, "salvager"}, ":")], config.recordItem)
+end
+
 -- Expected revenue after the AH cut at the last scanned prices, however old, or nil when one is missing.
+-- The lower of the configured yields and what the player's own disenchants gave, so a tier is never valued above its record.
 function model.net(formula, db)
+    local net = model.configuredNet(formula, db)
+    return net and math.min(net, model.tierRecord(formula, db) or net)
+end
+
+-- The same by the configured yields alone.
+function model.configuredNet(formula, db)
     local total = 0
     for id, quantity in pairs(formula.yields) do
-        local price = model.price(db, id, 0)
+        local price = model.unitValue(db, id, 0)
         if not price then return nil end
         total = total + price * quantity
     end
@@ -174,12 +229,52 @@ function model.net(formula, db)
 end
 
 -- Returns the maximum buyout, its state and the expected revenue after the AH cut.
+-- The maximum buyout of an item with a worse record than its tier. tierCap is the maximum of the tier.
+function model.itemCap(formula, db, tierCap, net)
+    return math.max(1, math.floor(math.min(tierCap, net - math.max(config.recordProfit, model.minimum(formula, db, net)))))
+end
+
+-- What the player's own results change about the maximum buyouts, at the last scanned prices, for display.
+-- tiers: {formula, count, usual, own, before, after, lowered}; items: {name, count, usual, own, before, after, tier}, the
+-- largest change first. usual and own are revenue after the AH cut, before and after the maximum buyouts.
+function model.adjustments(db)
+    local tiers, items, byKey = {}, {}, {}
+    for _, formula in ipairs(config.formulas) do
+        local usual = model.configuredNet(formula, db)
+        local own, count = model.tierRecord(formula, db)
+        local tier = {formula = formula, count = count, usual = usual, own = own}
+        if usual then
+            local net = model.net(formula, db)
+            tier.net, tier.lowered = net, net < usual
+            tier.before, tier.after = usual - model.minimum(formula, db, usual), net - model.minimum(formula, db, net)
+        end
+        tiers[#tiers + 1], byKey[formula.group .. formula.level] = tier, tier
+    end
+    for key, sample in pairs(record(db, "items")) do
+        local id, itemLevel, class = tostring(key):match("^(%d+):2:(%d+):(%d+):salvager$")
+        local group = class == "2" and "Weapons" or class == "4" and "Armor"
+        local tier = group and byKey[group .. tostring(model.band(model.disenchantLevel(tonumber(itemLevel))))]
+        local own = tier and tier.net and tier.after >= 1 and model.itemRecord(db, tonumber(id), tonumber(itemLevel), group)
+        if own and own < math.floor(tier.net) then
+            items[#items + 1] = {id = tonumber(id), name = sample.name, count = sample.count, usual = tier.net, own = own, tier = tier.formula,
+                before = math.floor(tier.after), after = model.itemCap(tier.formula, db, math.floor(tier.after), own)}
+        end
+    end
+    table.sort(items, function(a, b)
+        local first, second = a.before - a.after, b.before - b.after
+        if first ~= second then return first > second end
+        return a.id < b.id
+    end)
+    return tiers, items
+end
+
 function model.threshold(formula, db, phases, now)
     local total = 0
     local missing, stale, failed, partial = false, false, false, false
     for id, quantity in pairs(formula.yields) do
-        local price, age = model.price(db, id, now)
-        local phase = phases[id]
+        local price, age = model.unitValue(db, id, now)
+        local source = model.source(db, id)
+        local phase = phases[source]
         if phase == "failed" or phase == "empty" then
             failed = true
         elseif not price then
@@ -188,7 +283,7 @@ function model.threshold(formula, db, phases, now)
             stale = true
         else
             total = total + price * quantity
-            partial = partial or db.prices[id].partial == true
+            partial = partial or db.prices[source].partial == true
         end
     end
     if failed then
@@ -201,6 +296,7 @@ function model.threshold(formula, db, phases, now)
         return nil, "missing"
     end
     local net = total * (1 - config.auctionFee)
+    net = math.min(net, model.tierRecord(formula, db) or net)
     local cap = net - model.minimum(formula, db, net)
     if cap < 1 then
         return nil, partial and "partial" or "unprofitable", net

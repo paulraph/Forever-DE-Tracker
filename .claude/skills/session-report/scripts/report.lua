@@ -39,8 +39,9 @@ local reagents = {}
 for _, reagent in ipairs(config.reagents) do reagents[reagent.id] = reagent.name end
 local net = {}
 for _, formula in ipairs(config.formulas) do net[formula.group .. formula.level] = model.net(formula, db) or 0 end
-local price = {}
-for id in pairs(reagents) do price[id] = db.prices[id] and db.prices[id].price or 0 end
+-- price is the scanned price, worth what the addon counts it as (Lesser Essence can count as a third of a Greater).
+local price, worth = {}, {}
+for id in pairs(reagents) do price[id], worth[id] = db.prices[id] and db.prices[id].price or 0, model.unitValue(db, id, 0) or 0 end
 local keep = 1 - config.auctionFee
 
 local forge = files.forge and data.load(files.forge)
@@ -77,7 +78,7 @@ for id in pairs(reagents) do priced = math.min(priced, db.prices[id] and db.pric
 -- The addon's own disenchant record links each result to its purchase. It is used when it covers the whole period.
 local own = log.data.since <= since
 print("  disenchants from: " .. (own and "the addon's own record" or "ForeverForge and Disenchantry, because the addon's own record starts " .. (log.data.since < os.time() - 60 and clock(log.data.since) or "with its next version")))
-print("  prices: " .. (priced > 0 and "scanned " .. clock(priced) or "INCOMPLETE, values below are too low"))
+print("  prices: " .. (priced > 0 and "scanned " .. clock(priced) or "INCOMPLETE, values below are too low") .. "; Lesser Essence valued " .. (db.combineEssence and "as a third of a Greater" or "at its own price"))
 
 -- Purchases ------------------------------------------------------------------------------------------------
 -- By auction id, so late confirmations and continued sessions are counted exactly once.
@@ -177,7 +178,7 @@ elseif measured then
             row.done, recorded = row.done + count, recorded + count
             row.expected = row.expected + (band and net[group .. band] or 0) * count
             for reagent, amounts in pairs(sample.materials) do
-                local value = (price[reagent] or 0) * keep * (amounts.total - (old.materials[reagent] and old.materials[reagent].total or 0))
+                local value = (worth[reagent] or 0) * keep * (amounts.total - (old.materials[reagent] and old.materials[reagent].total or 0))
                 row.value, recordedValue = row.value + value, recordedValue + value
             end
         end
@@ -185,7 +186,7 @@ elseif measured then
 end
 
 if not own then
-    for reagent, amount in pairs(gained) do gainedValue = gainedValue + (price[reagent] or 0) * keep * amount end
+    for reagent, amount in pairs(gained) do gainedValue = gainedValue + (worth[reagent] or 0) * keep * amount end
 end
 
 -- Result: bought items with their measured materials, the rest at their average value -----------------------
@@ -226,7 +227,7 @@ if exact then
         for kind, now in pairs(bands[key] or {}) do
             local old = before.bands[key] and before.bands[key][kind] or {count = 0, materials = {}}
             count = count + now.count - old.count
-            for id, amounts in pairs(now.materials) do value = value + (price[id] or 0) * keep * (amounts.sum - (old.materials[id] and old.materials[id].sum or 0)) end
+            for id, amounts in pairs(now.materials) do value = value + (worth[id] or 0) * keep * (amounts.sum - (old.materials[id] and old.materials[id].sum or 0)) end
         end
         local bought = tier and tier.bought or 0
         local used = math.min(bought, count)
@@ -334,7 +335,7 @@ for _, row in ipairs(rows) do
     local advice = materials:advice(row.id)
     soldGross = soldGross + (row.gross or 0)
     print(string.format("  %-23s %s -> %s (%+.1f%%), %s, usual %s | gained %d worth %s%s", row.name, row.old and gold(row.old) or "?", gold(price[row.id]), row.change * 100,
-        advice.state, advice.usual and gold(advice.usual) or "?", row.gained, gold(row.gained * price[row.id] * keep),
+        advice.state, advice.usual and gold(advice.usual) or "?", row.gained, gold(row.gained * worth[row.id] * keep),
         row.units and string.format(" | sold %d for %s after the cut%s", row.units, gold(row.gross * keep), row.units > 0 and ", " .. gold(row.gross / row.units) .. " each" or "") or ""))
 end
 if sales and before.sales then print("  sales received after the cut: " .. gold(soldGross * keep))

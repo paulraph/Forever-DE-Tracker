@@ -36,6 +36,7 @@ Read each of these before writing. They are where a plain reading goes wrong.
 - **"Bought before this period"** was already counted at average value in the last report. Mention its real result, but do not add it to this profit.
 - **Unread loot or unknown items** should be rare. More than a few is a fault in `Disenchanter.lua`, for `improve-sniper`.
 - **UNCONFIRMED purchases** may never have gone through. They are not in the cost.
+- **The average is cautious.** A tier's average is the lower of the configured yields and the user's own record, and items with a bad record are predicted by it. So part of "luck" and "price change" can be that caution.
 - **Yields already include the Arcane Salvager.** Never add it.
 
 ## 3. Tell the user
